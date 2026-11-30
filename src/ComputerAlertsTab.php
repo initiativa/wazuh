@@ -72,10 +72,6 @@ class ComputerAlertsTab extends DeviceAlertsTab {
         return $count;
     }
 
-    public static function getSectorizedDetails(): array {
-        return ['assets', self::class];
-    }
-
     protected static function createItem($result, CommonDBTM $device): self | false {
         global $DB;
         $key = $result['_id'];
