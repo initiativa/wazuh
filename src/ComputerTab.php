@@ -393,7 +393,7 @@ class ComputerTab extends DeviceTab implements Ticketable {
                      KEY `is_recursive` (`is_recursive`),
                      KEY `is_deleted` (`is_deleted`)
                   ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation} ROW_FORMAT=DYNAMIC";
-            $DB->doQuery($query) or die("Error creating $table table");
+            $DB->doQuery($query);
 
             $migration->updateDisplayPrefs(
                     [
