@@ -116,7 +116,7 @@ trait IndexerRequestsTrait {
 
         if ($error) {
             PluginLogger::error(__FUNCTION__ . " HttpCode: $httpCode. $endpoint. $error");
-            Session::addMessageAfterRedirect($error, true, ERROR);
+            Session::addMessageAfterRedirect(htmlescape($error), true, ERROR);
             echo Html::scriptBlock("$(function() { displayAjaxMessageAfterRedirect(); }); ");
             return [
                 'success' => false,
