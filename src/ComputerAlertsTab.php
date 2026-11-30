@@ -128,6 +128,9 @@ class ComputerAlertsTab extends DeviceAlertsTab {
     #[Override]
     static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0): bool
     {
+        if (!static::canView() || !$item->can($item->getID(), READ)) {
+            return false;
+        }
         PluginLogger::debug($item->getType());
         unset($_SESSION['glpisearch'][$item->getType()]);
         self::getAgentAlerts($item);
@@ -336,7 +339,7 @@ class ComputerAlertsTab extends DeviceAlertsTab {
                      KEY `is_recursive` (`is_recursive`),
                      KEY `is_deleted` (`is_deleted`)
                   ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation} ROW_FORMAT=DYNAMIC";
-            $DB->doQuery($query) or die("Error creating $table table");
+            $DB->doQuery($query);
 
             $migration->updateDisplayPrefs(
                     [

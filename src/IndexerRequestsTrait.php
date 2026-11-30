@@ -116,7 +116,7 @@ trait IndexerRequestsTrait {
 
         if ($error) {
             PluginLogger::error(__FUNCTION__ . " HttpCode: $httpCode. $endpoint. $error");
-            Session::addMessageAfterRedirect($error, true, ERROR);
+            Session::addMessageAfterRedirect(htmlescape($error), true, ERROR);
             echo Html::scriptBlock("$(function() { displayAjaxMessageAfterRedirect(); }); ");
             return [
                 'success' => false,
@@ -425,7 +425,7 @@ trait IndexerRequestsTrait {
         // 5 minutes = 300 seconds
         if ($currentTime - $lastExecutionTime < 300) {
             PluginLogger::dev("To early: " . $currentTime - $lastExecutionTime);
-//            return ['success' => false, 'error' => 'To early.'];
+            return ['success' => false, 'error' => 'To early.'];
         }
 
         $_SESSION[$session_key] = $currentTime;

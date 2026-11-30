@@ -121,3 +121,11 @@ msgstr "Cancella la password salvata"
 
 msgid "Vulnerabilities and alerts"
 msgstr "Vulnerabilità e avvisi"
+
+#, php-format
+msgid "No access to entity %d."
+msgstr "Nessun accesso all'entità %d."
+
+#, php-format
+msgid "No recursive access to entity %d."
+msgstr "Nessun accesso ricorsivo all'entità %d."

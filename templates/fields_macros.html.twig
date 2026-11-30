@@ -1,3 +1,4 @@
+{# SPDX-License-Identifier: GPL-3.0-or-later #}
 {% extends 'components/form/fields_macros.html.twig' %}
 
 {% macro passwordFieldWithToggle(name, value, label = '', options = {}) %}
@@ -169,10 +170,6 @@
     {% endset %}
 
     {{ _self.field(name, field, label, options) }}
-{% endmacro %}
-
-{% macro escapePlainText(content) %}
-    {{ content|replace({'\n': '<br/>',"\\'": "'", "\\\"": "\""})|raw }}
 {% endmacro %}
 
 

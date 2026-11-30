@@ -120,3 +120,11 @@ msgstr "Clear stored password"
 
 msgid "Vulnerabilities and alerts"
 msgstr "Vulnerabilities and alerts"
+
+#, php-format
+msgid "No access to entity %d."
+msgstr "No access to entity %d."
+
+#, php-format
+msgid "No recursive access to entity %d."
+msgstr "No recursive access to entity %d."

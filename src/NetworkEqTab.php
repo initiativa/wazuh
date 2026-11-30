@@ -194,6 +194,9 @@ class NetworkEqTab extends DeviceTab implements Ticketable {
 
     #[\Override]
     static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0) {
+        if (!static::canView() || !$item->can($item->getID(), READ)) {
+            return false;
+        }
         PluginLogger::debug(__FUNCTION__ . " item type: " . $item->getType());
         self::getAgentVulnerabilities($item);
         static::showDeviceSearch($item);
@@ -504,7 +507,7 @@ class NetworkEqTab extends DeviceTab implements Ticketable {
                      KEY `is_recursive` (`is_recursive`),
                      KEY `is_deleted` (`is_deleted`)
                   ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation} ROW_FORMAT=DYNAMIC";
-            $DB->doQuery($query) or die("Error creating $table table");
+            $DB->doQuery($query);
 
         }
 

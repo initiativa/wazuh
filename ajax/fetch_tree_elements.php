@@ -1,4 +1,5 @@
 <?php
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 use GlpiPlugin\Wazuh\ComputerAlertsTab;
 use GlpiPlugin\Wazuh\ComputerTab;

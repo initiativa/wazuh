@@ -1,4 +1,5 @@
 <?php
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Target of the search form embedded in the Wazuh device tabs (trashbin toggle, criteria, sort, paging).
  * Stores the search state for this device and returns to the device page with the same tab open,

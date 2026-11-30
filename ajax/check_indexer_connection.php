@@ -1,4 +1,5 @@
 <?php
+// SPDX-License-Identifier: GPL-3.0-or-later
 include('../../../inc/includes.php');
 
 use Glpi\Application\View\TemplateRenderer;
