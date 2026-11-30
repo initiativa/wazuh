@@ -45,6 +45,15 @@ if (!defined('GLPI_ROOT')) {
  */
 abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable, Ticketable, TreeBrowseInterface {
 
+    /**
+     * Menu sector of these records: the device type they belong to (Assets > Computers / Network devices),
+     * so their list and form pages show that breadcrumb and highlight that menu entry.
+     */
+    #[\Override]
+    public static function getSectorizedDetails(): array {
+        return ['assets', get_class(static::newDeviceInstance())];
+    }
+
     /** Vulnerability / alert records use a dedicated plugin right, not core 'dropdown'. */
     public static $rightname = PluginConfig::FINDING_RIGHTNAME;
 
