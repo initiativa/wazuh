@@ -128,6 +128,9 @@ class ComputerAlertsTab extends DeviceAlertsTab {
     #[Override]
     static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0): bool
     {
+        if (!static::canView() || !$item->can($item->getID(), READ)) {
+            return false;
+        }
         PluginLogger::debug($item->getType());
         unset($_SESSION['glpisearch'][$item->getType()]);
         self::getAgentAlerts($item);

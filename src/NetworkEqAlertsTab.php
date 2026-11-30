@@ -142,6 +142,9 @@ class NetworkEqAlertsTab extends DeviceAlertsTab {
     
     #[\Override]
     static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0): bool {
+        if (!static::canView() || !$item->can($item->getID(), READ)) {
+            return false;
+        }
         PluginLogger::debug(__FUNCTION__ . " item type: " . $item->getType());
         self::getAgentAlerts($item);
         static::showDeviceSearch($item);
