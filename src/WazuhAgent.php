@@ -430,37 +430,62 @@ class WazuhAgent extends CommonDBTM {
             return $input;
         }
 
+        // entity and connection are owned by the sync
         unset($input[Entity::getForeignKeyField()], $input[Connection::getForeignKeyField()]);
 
-        if (!array_key_exists('itemtype', $input) && !array_key_exists('item_id', $input)) {
-            return $input;
-        }
-
-        $itemtype = (string) ($input['itemtype'] ?? $this->fields['itemtype'] ?? '');
-        $item_id = (int) ($input['item_id'] ?? $this->fields['item_id'] ?? 0);
-
-        if ($item_id === 0) {
-            // unlinking is allowed
-            $input['item_id'] = 0;
-            return $input;
-        }
-
-        if (!in_array($itemtype, self::LINKABLE_ITEMTYPES, true)) {
-            PluginLogger::warning(__FUNCTION__ . " rejected itemtype '$itemtype' for agent " . ($this->fields['id'] ?? 'new'));
-            Session::addMessageAfterRedirect(__('Agent can be linked only to a Computer or a Network equipment.', PluginConfig::APP_CODE), true, ERROR);
+        if (!$this->validateInput($input)) {
             return false;
         }
 
-        $asset = new $itemtype();
-        if (!$asset->can($item_id, READ)) {
-            PluginLogger::warning(__FUNCTION__ . " rejected $itemtype $item_id for agent " . ($this->fields['id'] ?? 'new') . ": not readable");
-            Session::addMessageAfterRedirect(__("You don't have permission to perform this action."), true, ERROR);
-            return false;
+        if (array_key_exists('itemtype', $input) || array_key_exists('item_id', $input)) {
+            $input['item_id'] = (int) ($input['item_id'] ?? $this->fields['item_id'] ?? 0);
+            if ($input['item_id'] !== 0) {
+                $input['itemtype'] = (string) ($input['itemtype'] ?? $this->fields['itemtype'] ?? '');
+            }
         }
-
-        $input['itemtype'] = $itemtype;
-        $input['item_id'] = $item_id;
         return $input;
+    }
+
+    /** Agent statuses offered by the form (the sync stores whatever Wazuh reports). */
+    private const FORM_STATUSES = ['', 'active', 'disconnected', 'pending', 'never_connected'];
+
+    /**
+     * Full validation of the agent form (fields written by users; the sync is not validated).
+     */
+    public function validateInput(array $input): bool {
+        $validation_errors = [];
+
+        self::validateTextLength($input, $validation_errors, 'name', 0, 255);
+        self::validateTextLength($input, $validation_errors, 'agent_id', 0, 255);
+        self::validateTextLength($input, $validation_errors, 'ip', 0, 255);
+        self::validateTextLength($input, $validation_errors, 'version', 0, 50);
+        self::validateArray($input, $validation_errors, 'status', self::FORM_STATUSES);
+        if (isset($input['last_keepalive'])) {
+            $value = (string) $input['last_keepalive'];
+            $validator = preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? self::DATE_OR_EMPTY : self::DATETIME_OR_EMPTY;
+            self::validate('last_keepalive', $validation_errors, [self::class, $validator], $value);
+        }
+        self::validateTextLength($input, $validation_errors, 'os_name', 0, 255);
+        self::validateTextLength($input, $validation_errors, 'os_version', 0, 100);
+        self::validateTextLength($input, $validation_errors, 'groups', 0, 65535);
+
+        $entity_id = $this->isNewItem() ? (int) \Session::getActiveEntity() : (int) $this->fields[Entity::getForeignKeyField()];
+        self::validateRecursive($input, $validation_errors, $entity_id, $this->isNewItem() ? null : (int) $this->fields['is_recursive']);
+
+        // linked device: an allowed type, existing and readable by the current user (incl. its entity)
+        if (array_key_exists('itemtype', $input) || array_key_exists('item_id', $input)) {
+            $itemtype = (string) ($input['itemtype'] ?? $this->fields['itemtype'] ?? '');
+            $item_id = (int) ($input['item_id'] ?? $this->fields['item_id'] ?? 0);
+            if ($item_id !== 0) {
+                if (!in_array($itemtype, self::LINKABLE_ITEMTYPES, true)) {
+                    $validation_errors['itemtype'] = __('Agent can be linked only to a Computer or a Network equipment.', PluginConfig::APP_CODE);
+                } elseif (!(new $itemtype())->can($item_id, READ)) {
+                    $validation_errors['item_id'] = __("You don't have permission to perform this action.");
+                }
+            }
+        }
+
+        return $this->setAdditionalFieldOptions($validation_errors);
     }
 
     static function getHistoryChangeWhenUpdateField($field) {
