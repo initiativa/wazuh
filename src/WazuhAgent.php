@@ -665,7 +665,9 @@ class WazuhAgent extends CommonDBTM {
         $ids = (new Connection())->find(['is_deleted' => 0, 'is_conn_active' => 1, Entity::getForeignKeyField() => $entities]);
         $allOk = true;
         foreach ($ids as $id) {
-            PluginLogger::debug("Syncing agents: " . PluginLogger::implodeWithKeys($id));
+            $logged_id = $id;
+            Connection::unsetUndisclosedFields($logged_id);
+            PluginLogger::debug("Syncing agents: " . PluginLogger::implodeWithKeys($logged_id));
             $wazuhConfig = Connection::getById($id['id']);
             if (!self::syncAgent($wazuhConfig)) {
                 $allOk = false;
@@ -687,7 +689,9 @@ class WazuhAgent extends CommonDBTM {
    static function syncAgent(Connection $wazuhConfig): bool {
         global $DB;
 
-       PluginLogger::debug(__FUNCTION__ . json_encode($wazuhConfig));
+       PluginLogger::debug(__FUNCTION__ . ' connection id: ' . $wazuhConfig->getID()
+           . ', name: ' . ($wazuhConfig->fields['name'] ?? '')
+           . ', url: ' . ($wazuhConfig->fields['server_url'] ?? ''));
 
        $agents = self::fetchAgentsFromWazuh($wazuhConfig);
         if (empty($agents)) {
