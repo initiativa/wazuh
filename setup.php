@@ -73,6 +73,11 @@ function plugin_init_wazuh() {
 
         $PLUGIN_HOOKS[Hooks::ADD_CSS][PluginConfig::APP_CODE] = ['css/wazuh.css'];
         $PLUGIN_HOOKS[Hooks::ADD_JAVASCRIPT][PluginConfig::APP_CODE] = ['js/wazuh.js'];
+
+        $PLUGIN_HOOKS[Hooks::SECURED_FIELDS][PluginConfig::APP_CODE] = [
+            \GlpiPlugin\Wazuh\Connection::getTable() . '.api_password',
+            \GlpiPlugin\Wazuh\Connection::getTable() . '.indexer_password',
+        ];
     }
 }
 

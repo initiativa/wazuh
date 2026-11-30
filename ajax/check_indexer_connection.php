@@ -1,4 +1,5 @@
 <?php
+// SPDX-License-Identifier: GPL-3.0-or-later
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Wazuh\PluginLogger;
 use GlpiPlugin\Wazuh\Connection;

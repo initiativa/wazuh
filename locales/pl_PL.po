@@ -119,3 +119,11 @@ msgstr "Wyczyść zapisane hasło"
 
 msgid "Vulnerabilities and alerts"
 msgstr "Podatności i alerty"
+
+#, php-format
+msgid "No access to entity %d."
+msgstr "Brak dostępu do encji %d."
+
+#, php-format
+msgid "No recursive access to entity %d."
+msgstr "Brak dostępu rekurencyjnego do encji %d."

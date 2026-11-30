@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * JavaScript functions for Wazuh plugin
  */
@@ -627,12 +628,12 @@ function wazuhTestConnection(testButton, data, url) {
                 $(testButton).addClass('btn-danger');
                 let reason = response.message
                     || (response.status_code ? `HTTP ${response.status_code}` : 'unknown error');
-                // reason may contain text from the remote certificate: never inject it as HTML
-                showToast(`Connection failed: ${$('<div>').text(reason).html()}`, 'error');
+                // reason may contain text from the remote certificate: showToast() renders it as plain text
+                showToast(`Connection failed: ${reason}`, 'error');
             } else {
                 $(testButton).removeClass(['btn-secondary', 'btn-danger']);
                 $(testButton).addClass('btn-success');
-                showToast($('<div>').text(response.message || 'Connection completed').html());
+                showToast(response.message || 'Connection completed');
             }
         },
         error: function(xhr) {
@@ -700,9 +701,10 @@ function showToast(message, type = 'info') {
                 <strong class="me-auto">${type.toUpperCase()}</strong>
                 <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
             </div>
-            <div class="toast-body">${message}</div>
+            <div class="toast-body"></div>
         </div>
     `);
+    toast.find('.toast-body').text(message);
 
     const container = $('#messages_after_redirect');
     if (!container.length) {

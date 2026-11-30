@@ -1,4 +1,5 @@
 <?php
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 namespace GlpiPlugin\Wazuh\Traits;
 
@@ -25,6 +26,8 @@ trait FieldValidation {
     public const IDS_IN_TABLE = 'idsInTable';
     public const PATTERN_MATCH = 'patternMatch';
     public const URL = 'url';
+    public const ENTITY_ACCESS = 'entityAccess';
+    public const RECURSIVE_ACCESS = 'recursiveAccess';
     public const MAX_NOTE_LENGTH = 5000;
 
     protected function getAdditionalFieldOptions(): array {
@@ -37,7 +40,7 @@ trait FieldValidation {
                 $additional_options[$field] = [
                     'add_label_class' => 'text-danger',
                     'add_field_class' => 'is-invalid',
-                    'add_field_html' => '<div class="invalid-feedback d-block">' . $error_message . '</div>'
+                    'add_field_html' => '<div class="invalid-feedback d-block">' . htmlescape($error_message) . '</div>'
                 ];
             }
             unset($_SESSION['conformitas_validation_errors'][static::class]);
@@ -109,12 +112,38 @@ trait FieldValidation {
         }
     }
 
+    /**
+     * The entity in $input[$key] must be one the current user has access to.
+     */
+    protected static function validateEntity(array $input, array &$validation_errors, string $key = 'entities_id'): void {
+        if (isset($input[$key])) {
+            self::validate($key, $validation_errors, [self::class, self::ENTITY_ACCESS], $input[$key]);
+        }
+    }
+
+    /**
+     * $input[$key] must be 0/1; enabling it needs recursive access to $entity_id (the item's target entity).
+     * $current is the value stored before this update (null on creation or when the entity changes):
+     * an unchanged value is not checked again, so users without recursive access can still edit the item.
+     */
+    protected static function validateRecursive(array $input, array &$validation_errors, int $entity_id, ?int $current = null, string $key = 'is_recursive'): void {
+        if (!isset($input[$key])) {
+            return;
+        }
+        if (!self::validate($key, $validation_errors, [self::class, self::CONTAINS_ONLY], (string) $input[$key], ['0', '1'])) {
+            return;
+        }
+        if ((string) $input[$key] === '1' && $current !== 1) {
+            self::validate($key, $validation_errors, [self::class, self::RECURSIVE_ACCESS], $entity_id);
+        }
+    }
+
     protected function setAdditionalFieldOptions(array $validation_errors): bool {
         if (!empty($validation_errors)) {
             $_SESSION['conformitas_validation_errors'][static::class] = $validation_errors;
             $message = '';
             foreach ($validation_errors as $field => $error) {
-                $message .= $field . ': ' . $error . '<br>';
+                $message .= htmlescape($field) . ': ' . htmlescape($error) . '<br>';
             }
             Session::addMessageAfterRedirect($message, false, ERROR, true);
             return false;
@@ -191,6 +220,26 @@ trait FieldValidation {
     }
 
 
+
+    public static function entityAccess(int|string|null $value, ?callable $error = null): ValidationResult {
+        if (is_numeric($value) && Session::haveAccessToEntity((int) $value)) {
+            return ValidationResult::ok($value);
+        }
+        if ($error === null) {
+            $error = [self::class, 'defaultEntityAccessError'];
+        }
+        return ValidationResult::error($error($value));
+    }
+
+    public static function recursiveAccess(int|string|null $value, ?callable $error = null): ValidationResult {
+        if (is_numeric($value) && Session::haveRecursiveAccessToEntity((int) $value)) {
+            return ValidationResult::ok($value);
+        }
+        if ($error === null) {
+            $error = [self::class, 'defaultRecursiveAccessError'];
+        }
+        return ValidationResult::error($error($value));
+    }
 
     public static function notBlank(?string $value, ?callable $error = null): ValidationResult {
         if ($error === null) {
@@ -428,6 +477,14 @@ trait FieldValidation {
             }
         }
         return ord($packed[0]) === 169 && ord($packed[1]) === 254;
+    }
+
+    private static function defaultEntityAccessError(int|string|null $value): string {
+        return sprintf(__('No access to entity %d.', PluginConfig::APP_CODE), (int) $value);
+    }
+
+    private static function defaultRecursiveAccessError(int|string|null $value): string {
+        return sprintf(__('No recursive access to entity %d.', PluginConfig::APP_CODE), (int) $value);
     }
 
     private static function defaultLengthError(int $min, int $max): string {
