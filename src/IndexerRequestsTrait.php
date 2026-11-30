@@ -425,7 +425,7 @@ trait IndexerRequestsTrait {
         // 5 minutes = 300 seconds
         if ($currentTime - $lastExecutionTime < 300) {
             PluginLogger::dev("To early: " . $currentTime - $lastExecutionTime);
-//            return ['success' => false, 'error' => 'To early.'];
+            return ['success' => false, 'error' => 'To early.'];
         }
 
         $_SESSION[$session_key] = $currentTime;
