@@ -286,7 +286,7 @@ class Connection extends CommonDBTM implements Upgradeable {
                      KEY `is_recursive` (`is_recursive`),
                      KEY `is_deleted` (`is_deleted`)
                   ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset} COLLATE={$default_collation}";
-            $DB->doQuery($query) or die("Error creating $table table");
+            $DB->doQuery($query);
 
         }
 
