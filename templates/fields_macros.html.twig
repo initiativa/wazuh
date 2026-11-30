@@ -171,10 +171,6 @@
     {{ _self.field(name, field, label, options) }}
 {% endmacro %}
 
-{% macro escapePlainText(content) %}
-    {{ content|replace({'\n': '<br/>',"\\'": "'", "\\\"": "\""})|raw }}
-{% endmacro %}
-
 
 {% macro badges(name, items, options = {}) %}
     {% set options = {
