@@ -39,7 +39,7 @@ trait FieldValidation {
                 $additional_options[$field] = [
                     'add_label_class' => 'text-danger',
                     'add_field_class' => 'is-invalid',
-                    'add_field_html' => '<div class="invalid-feedback d-block">' . $error_message . '</div>'
+                    'add_field_html' => '<div class="invalid-feedback d-block">' . htmlescape($error_message) . '</div>'
                 ];
             }
             unset($_SESSION['conformitas_validation_errors'][static::class]);
@@ -142,7 +142,7 @@ trait FieldValidation {
             $_SESSION['conformitas_validation_errors'][static::class] = $validation_errors;
             $message = '';
             foreach ($validation_errors as $field => $error) {
-                $message .= $field . ': ' . $error . '<br>';
+                $message .= htmlescape($field) . ': ' . htmlescape($error) . '<br>';
             }
             Session::addMessageAfterRedirect($message, false, ERROR, true);
             return false;
