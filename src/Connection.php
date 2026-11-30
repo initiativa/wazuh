@@ -335,6 +335,18 @@ class Connection extends CommonDBTM implements Upgradeable {
     public function validateInput(array $input): bool {
         $validation_errors = [];
 
+        // entity and recursion: GLPI checks UPDATE against the connection's current entity only
+        $entity_fkey = \Entity::getForeignKeyField();
+        $current_entity = $this->isNewItem() ? null : (int) $this->fields[$entity_fkey];
+        $target_entity = (int) ($input[$entity_fkey] ?? $current_entity ?? \Session::getActiveEntity());
+        self::validateEntity($input, $validation_errors, $entity_fkey);
+        self::validateRecursive(
+            $input,
+            $validation_errors,
+            $target_entity,
+            $current_entity !== null && $current_entity === $target_entity ? (int) $this->fields['is_recursive'] : null
+        );
+
         self::validateUrl($input, $validation_errors, 'server_url');
         self::validateUrl($input, $validation_errors, 'indexer_url');
         self::validateIntMinMax($input, $validation_errors, 'api_port');
@@ -348,6 +360,12 @@ class Connection extends CommonDBTM implements Upgradeable {
         self::validateDropdown($input, $validation_errors, 'itilcategories_id', ItilCategory::getTable(), self::ENTITY_CRITERIA());
         self::validateYesNo($input, $validation_errors, 'is_conn_active');
         self::validateYesNo($input, $validation_errors, 'tls_verify');
+        self::validateYesNo($input, $validation_errors, '_blank_api_password');
+        self::validateYesNo($input, $validation_errors, '_blank_indexer_password');
+        if (isset($input['last_sync'])) {
+            self::validate('last_sync', $validation_errors, [self::class, self::DATETIME_OR_EMPTY], (string) $input['last_sync']);
+        }
+        self::validateTextLength($input, $validation_errors, 'tls_ca_pem', 0, 65535);
         if (trim((string) ($input['tls_ca_pem'] ?? '')) !== '' && !self::isValidPemBundle($input['tls_ca_pem'])) {
             $validation_errors['tls_ca_pem'] = __('Invalid CA certificate: paste one or more PEM certificates (-----BEGIN CERTIFICATE-----).', 'wazuh');
         }

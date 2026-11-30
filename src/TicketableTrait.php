@@ -4,7 +4,9 @@ namespace GlpiPlugin\Wazuh;
 
 use CommonDBTM;
 use Computer;
+use GlpiPlugin\Wazuh\Traits\FieldValidation;
 use Item_Ticket;
+use ITILCategory;
 use Session;
 use Ticket;
 
@@ -16,6 +18,7 @@ use Ticket;
  * @method static getDefaultTicketTitle()
  */
 trait TicketableTrait {
+    use FieldValidation;
 
     private static function denyTicketCreation(string $reason): false {
         PluginLogger::warning(static::class . "::createTicket denied: $reason");
@@ -27,12 +30,28 @@ trait TicketableTrait {
         global $DB;
         $full_items = [];
 
-        // Authorization is enforced here so that every caller (massive actions, ExtApi) inherits it:
-        // the caller must be allowed to create a ticket in the target entity...
-        $entity_id = (int) $entity_id;
-        if (!Session::haveAccessToEntity($entity_id)) {
-            return self::denyTicketCreation("no access to entity $entity_id");
+        // Validation and authorization are enforced here so that every caller (massive actions, ExtApi)
+        // inherits them: full validation of the ticket form, including access to the target entity...
+        $input = is_array($input) ? $input : [];
+        $validation_errors = [];
+        self::validateEntity(['entities_id' => $entity_id], $validation_errors);
+        self::validateTextLength($input, $validation_errors, 'ticket_title', 1, 255);
+        self::validateTextLength($input, $validation_errors, 'ticket_comment', 0, 65535);
+        self::validateIntMinMax($input, $validation_errors, 'ticket_urgency', 1, 5);
+        self::validateDropdown(
+            $input,
+            $validation_errors,
+            'ticket_category',
+            ITILCategory::getTable(),
+            getEntitiesRestrictCriteria(ITILCategory::getTable(), '', (int) $entity_id, true)
+        );
+        if (!(new static())->setAdditionalFieldOptions($validation_errors)) {
+            PluginLogger::warning(static::class . "::createTicket invalid input: " . implode(', ', array_keys($validation_errors)));
+            return false;
         }
+        $entity_id = (int) $entity_id;
+
+        // ...and the right to create tickets
         if (!Session::haveRight(Ticket::$rightname, CREATE)) {
             return self::denyTicketCreation('no ticket CREATE right');
         }
