@@ -535,7 +535,7 @@ class WazuhAgent extends CommonDBTM {
         if ($curl_error) {
             PluginLogger::debug("cURL Error: $curl_error");
             Session::addMessageAfterRedirect(
-                    __('Connection error to Wazuh API', 'wazuh') . ": $curl_error. Server name: $config_name",
+                    __('Connection error to Wazuh API', 'wazuh') . ": " . htmlescape($curl_error) . ". Server name: " . htmlescape($config_name),
                     true,
                     ERROR
             );
@@ -585,7 +585,7 @@ class WazuhAgent extends CommonDBTM {
         if ($curl_error) {
             PluginLogger::debug("cURL Error: $curl_error");
             Session::addMessageAfterRedirect(
-                    __('Connection error to Wazuh API', 'wazuh') . ": " . $curl_error,
+                    __('Connection error to Wazuh API', 'wazuh') . ": " . htmlescape($curl_error),
                     true,
                     ERROR
             );
