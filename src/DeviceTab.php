@@ -290,7 +290,6 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
             'WHERE' => [
                 static::getDeviceForeignKeyField() => $item_id,
                 'is_deleted' => 0,
-                Entity::getForeignKeyField() => Session::getActiveEntity(),
                 static::getForeignKeyField() => ['<>', 0],
             ]
         ];
@@ -307,7 +306,6 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
             'WHERE' => [
                 static::getDeviceForeignKeyField() => $item_id,
                 'is_deleted' => 0,
-                Entity::getForeignKeyField() => Session::getActiveEntity(),
                 static::getForeignKeyField() => ['<>', 0],
             ],
             'GROUPBY' => static::getForeignKeyField()

@@ -60,7 +60,6 @@ class ComputerTab extends DeviceTab implements Ticketable {
    protected function countElements($computers_id) {
        $count = countElementsInTableForMyEntities($this->getTable(), [
            Computer::getForeignKeyField() => $computers_id,
-           Entity::getForeignKeyField() => Session::getActiveEntity(),
            static::getForeignKeyField() => ['<>', 0],
            'is_deleted' => 0
        ]);

@@ -16,7 +16,7 @@
         'agent_id',
         item.fields['agent_id'],
         __('Agent ID', APP_CODE),
-        { 'required': true }|merge(additional_field_options['agent_id']|default({}))
+        { 'readonly': true }|merge(additional_field_options['agent_id']|default({}))
     ) }}
 
     {{ fields.textField(
@@ -82,7 +82,6 @@
             itemtype_name: 'itemtype',
             items_id_name: 'item_id',
             checkright: true,
-            entity_restrict: session('glpiactive_entity'),
             default_itemtype: item.fields['itemtype'] ?? '',
             default_items_id: item.fields['item_id'] ?? '',
             required: true,
