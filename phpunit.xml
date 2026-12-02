@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Run from a GLPI tree holding this plugin in plugins/wazuh, see tests/bootstrap.php. -->
+<phpunit bootstrap="tests/bootstrap.php" colors="true" cacheResult="false" displayDetailsOnTestsThatTriggerWarnings="true">
+    <testsuites>
+        <testsuite name="wazuh">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <!-- sessions are started after PHPUnit printed its header: do not send cookie / cache headers -->
+        <ini name="session.use_cookies" value="0"/>
+        <ini name="session.use_only_cookies" value="0"/>
+        <ini name="session.cache_limiter" value=""/>
+    </php>
+</phpunit>

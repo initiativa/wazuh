@@ -222,7 +222,7 @@ trait FieldValidation {
 
 
     public static function entityAccess(int|string|null $value, ?callable $error = null): ValidationResult {
-        if (is_numeric($value) && Session::haveAccessToEntity((int) $value)) {
+        if (ctype_digit((string) $value) && Session::haveAccessToEntity((int) $value)) {
             return ValidationResult::ok($value);
         }
         if ($error === null) {
@@ -232,7 +232,7 @@ trait FieldValidation {
     }
 
     public static function recursiveAccess(int|string|null $value, ?callable $error = null): ValidationResult {
-        if (is_numeric($value) && Session::haveRecursiveAccessToEntity((int) $value)) {
+        if (ctype_digit((string) $value) && Session::haveRecursiveAccessToEntity((int) $value)) {
             return ValidationResult::ok($value);
         }
         if ($error === null) {

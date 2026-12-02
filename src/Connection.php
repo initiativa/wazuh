@@ -340,8 +340,9 @@ class Connection extends CommonDBTM implements Upgradeable {
         $current_entity = $this->isNewItem() ? null : (int) $this->fields[$entity_fkey];
         $target_entity = (int) ($input[$entity_fkey] ?? $current_entity ?? \Session::getActiveEntity());
         self::validateEntity($input, $validation_errors, $entity_fkey);
+        // a moved connection keeps its stored flag: check it for the new entity too
         self::validateRecursive(
-            $input,
+            $current_entity === null || $current_entity === $target_entity ? $input : $input + ['is_recursive' => $this->fields['is_recursive']],
             $validation_errors,
             $target_entity,
             $current_entity !== null && $current_entity === $target_entity ? (int) $this->fields['is_recursive'] : null
