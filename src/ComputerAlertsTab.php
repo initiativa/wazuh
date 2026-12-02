@@ -64,7 +64,6 @@ class ComputerAlertsTab extends DeviceAlertsTab {
     protected function countElements($device_id): int {
         $count = countElementsInTableForMyEntities($this->getTable(), [
             Computer::getForeignKeyField() => $device_id,
-            Entity::getForeignKeyField() => Session::getActiveEntity(),
             static::getForeignKeyField() => ['<>', 0],
             'is_deleted' => 0
         ]);

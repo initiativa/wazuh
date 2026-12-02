@@ -63,7 +63,6 @@ class NetworkEqAlertsTab extends DeviceAlertsTab {
     protected function countElements($device_id) {
         $count = countElementsInTableForMyEntities($this->getTable(), [
             NetworkEquipment::getForeignKeyField() => $device_id,
-            Entity::getForeignKeyField() => Session::getActiveEntity(),
             static::getForeignKeyField() => ['<>', 0],
             'is_deleted' => 0
         ]);
