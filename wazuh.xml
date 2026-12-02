@@ -29,14 +29,14 @@
    </authors>
    <versions>
       <version>
-         <num>0.2.2</num>
+         <num>0.2.30</num>
          <compatibility>~12.0</compatibility>
-         <download_url>https://github.com/initiativa/wazuh/releases/download/0.2.2/wazuh-0.2.2.tar.gz</download_url>
+         <download_url>https://github.com/initiativa/wazuh/releases/download/0.2.30/wazuh-0.2.30.tar.gz</download_url>
       </version>
       <version>
-         <num>0.1.8</num>
+         <num>0.1.90</num>
          <compatibility>~11.0</compatibility>
-         <download_url>https://github.com/initiativa/wazuh/releases/download/0.1.8/wazuh-0.1.8.tar.gz</download_url>
+         <download_url>https://github.com/initiativa/wazuh/releases/download/0.1.90/wazuh-0.1.90.tar.gz</download_url>
       </version>
       <version>
          <num>0.0.22</num>

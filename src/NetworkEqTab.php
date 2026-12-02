@@ -59,7 +59,6 @@ class NetworkEqTab extends DeviceTab implements Ticketable {
     protected function countElements($device_id) {
         $count = countElementsInTable($this->getTable(), array_merge([
             NetworkEquipment::getForeignKeyField() => $device_id,
-            Entity::getForeignKeyField() => Session::getActiveEntity(),
             static::getForeignKeyField() => ['<>', 0],
             'is_deleted' => 0
         ], getEntitiesRestrictCriteria($this->getTable(), '', '', $this->maybeRecursive())));

@@ -195,7 +195,7 @@ class WazuhAgent extends CommonDBTM {
                      KEY `item_id` (`item_id`),
                      KEY `entities_id` (`entities_id`),
                      KEY `$connection_fkey` (`$connection_fkey`),
-                     UNIQUE KEY `connection_aggent_id` (`agent_id`, `$connection_fkey`, `entities_id`),
+                     KEY `connection_agent` (`agent_id`, `$connection_fkey`),
                      KEY `date_mod` (`date_mod`),
                      KEY `date_creation` (`date_creation`),
                      KEY `is_recursive` (`is_recursive`),
@@ -210,18 +210,37 @@ class WazuhAgent extends CommonDBTM {
             );
         }
 
-       if (version_compare('0.0.15',
-           $version, '<=')) {
-
-           if (self::indexExists($table, 'connection_aggent_id')) {
-               $migration->dropKey($table, 'connection_aggent_id');
-           }
-           if (!self::indexExists($table, 'connection_aggent_entity_id')) {
-               $migration->addKey($table, ['agent_id', $connection_fkey, Entity::getForeignKeyField()], 'connection_aggent_entity_id', 'UNIQUE');
-           }
-       }
+        // the entity is not a part of the agent identity; not unique: duplicates are kept in the trashbin
+        foreach (['connection_aggent_id', 'connection_aggent_entity_id'] as $old_key) {
+            if (self::indexExists($table, $old_key)) {
+                $migration->dropKey($table, $old_key);
+            }
+        }
+        $migration->addKey($table, ['agent_id', $connection_fkey], 'connection_agent');
+        $migration->migrationOneTable($table);
+        self::migrateEntities();
 
        return true;
+    }
+
+    /** One agent per connection and agent_id (duplicates go to the trashbin), linked agents in the entity of their device. */
+    public static function migrateEntities(): void {
+        global $DB;
+
+        $known = [];
+        $agents = $DB->request(['FROM' => self::getTable(), 'WHERE' => ['is_deleted' => 0], 'ORDER' => self::PREFERRED_ORDER]);
+        foreach ($agents as $agent) {
+            $key = $agent[Connection::getForeignKeyField()] . '/' . $agent['agent_id'];
+            if (isset($known[$key])) {
+                self::updateInternally(['id' => $agent['id'], 'is_deleted' => 1, 'item_id' => 0, 'itemtype' => '']);
+                continue;
+            }
+            $known[$key] = true;
+            $device = self::getDevice((string) $agent['itemtype'], (int) $agent['item_id']);
+            if ($device) {
+                self::updateInternally(['id' => $agent['id'], Entity::getForeignKeyField() => $device->getEntityID()]);
+            }
+        }
     }
 
     static function indexExists($table, $index_name): bool {
@@ -412,6 +431,53 @@ class WazuhAgent extends CommonDBTM {
     /** True only while syncAgent() writes agents fetched from the Wazuh API (not settable from a request). */
     private static bool $syncing = false;
 
+    /** Which record is the agent when there are duplicates: not deleted, linked, the most recent one. */
+    private const PREFERRED_ORDER = ['is_deleted ASC', 'item_id DESC', 'date_mod DESC', 'id DESC'];
+
+    /** Update done by the plugin itself, logged in the history of the agent. */
+    private static function updateInternally(array $input): void {
+        self::$syncing = true;
+        try {
+            (new self())->update($input);
+        } finally {
+            self::$syncing = false;
+        }
+    }
+
+    private static function getDevice(string $itemtype, int $item_id): ?CommonDBTM {
+        $device = $item_id !== 0 && in_array($itemtype, self::LINKABLE_ITEMTYPES, true) ? new $itemtype() : null;
+        return $device?->getFromDB($item_id) ? $device : null;
+    }
+
+    /** Hook item_update of Computer / NetworkEquipment: linked agents follow the entity of their device. */
+    public static function followDevice(CommonDBTM $device): void {
+        if (!in_array(Entity::getForeignKeyField(), $device->updates, true)) {
+            return;
+        }
+        foreach ((new self())->find(['itemtype' => $device->getType(), 'item_id' => $device->getID()]) as $agent) {
+            self::updateInternally(['id' => $agent['id'], Entity::getForeignKeyField() => $device->getEntityID()]);
+        }
+    }
+
+    /**
+     * Like the GLPI agent, a linked agent lives in the entity of its device: a new link moves the agent there,
+     * a transfer to another entity removes the link.
+     */
+    private function applyEntityRules(array $input): array {
+        $entity_fkey = Entity::getForeignKeyField();
+        $old_link = [(string) ($this->fields['itemtype'] ?? ''), (int) ($this->fields['item_id'] ?? 0)];
+        $link = [(string) ($input['itemtype'] ?? $old_link[0]), (int) ($input['item_id'] ?? $old_link[1])];
+        $device = self::getDevice(...$link);
+
+        if ($device && $link !== $old_link) {
+            $input[$entity_fkey] = $device->getEntityID();
+        } elseif (isset($input[$entity_fkey]) && $link[1] !== 0 && (string) $device?->getEntityID() !== (string) $input[$entity_fkey]) {
+            $input['itemtype'] = '';
+            $input['item_id'] = 0;
+        }
+        return $input;
+    }
+
     public function prepareInputForAdd($input) {
         return $this->prepareUserInput($input);
     }
@@ -422,16 +488,20 @@ class WazuhAgent extends CommonDBTM {
 
     /**
      * Server-side checks for agent writes coming from users (form, massive actions).
-     * Entity and connection are owned by the sync; a device link must target an allowed,
-     * existing asset the current user can read.
+     * Agent id and connection are owned by the sync; the entity changes by a transfer or a device link,
+     * which must target an allowed, existing asset the current user can read.
      */
     private function prepareUserInput(array $input): array|false {
         if (self::$syncing) {
             return $input;
         }
 
-        // entity and connection are owned by the sync
-        unset($input[Entity::getForeignKeyField()], $input[Connection::getForeignKeyField()]);
+        // owned by the sync: another agent_id would show the data of another machine
+        unset($input['agent_id'], $input[Connection::getForeignKeyField()]);
+        if (empty($input['_transfer']) || !Session::haveRight('transfer', READ)) {
+            unset($input[Entity::getForeignKeyField()]);
+        }
+        $input = $this->applyEntityRules($input);
 
         if (!$this->validateInput($input)) {
             return false;
@@ -470,7 +540,13 @@ class WazuhAgent extends CommonDBTM {
         self::validateTextLength($input, $validation_errors, 'groups', 0, 65535);
 
         $entity_id = $this->isNewItem() ? (int) \Session::getActiveEntity() : (int) $this->fields[Entity::getForeignKeyField()];
-        self::validateRecursive($input, $validation_errors, $entity_id, $this->isNewItem() ? null : (int) $this->fields['is_recursive']);
+        $target_entity = (int) ($input[Entity::getForeignKeyField()] ?? $entity_id);
+        if ($target_entity !== $entity_id) {
+            // a moved agent keeps its stored flag: check it for the new entity too
+            $input += ['is_recursive' => $this->fields['is_recursive'] ?? 0];
+        }
+        self::validateEntity($input, $validation_errors);
+        self::validateRecursive($input, $validation_errors, $target_entity, $this->isNewItem() || $target_entity !== $entity_id ? null : (int) $this->fields['is_recursive']);
 
         // linked device: an allowed type, existing and readable by the current user (incl. its entity)
         if (array_key_exists('itemtype', $input) || array_key_exists('item_id', $input)) {
@@ -615,7 +691,7 @@ class WazuhAgent extends CommonDBTM {
     static function linkAgents(): array {
        global $DB;
 
-       $entities = getSonsOf(Entity::getTable(), $_SESSION['glpiactive_entity']);
+       $entities = self::getUserEntities();
 
         $iterator = $DB->request([
             'FROM' => self::getTable(),
@@ -660,8 +736,18 @@ class WazuhAgent extends CommonDBTM {
         return ['to_link' => $to_link, 'linked' => $linked_count];
     }
 
+    /** The active entity and its child entities, limited to those the current profile gives access to. */
+    private static function getUserEntities(): array {
+        $allowed = [];
+        foreach ($_SESSION['glpiactiveprofile']['entities'] ?? [] as $entity) {
+            $allowed += $entity['is_recursive'] ? getSonsOf(Entity::getTable(), $entity['id']) : [$entity['id'] => $entity['id']];
+        }
+        // -1 matches nothing (an empty list is not a valid criterion)
+        return array_values(array_intersect_key(getSonsOf(Entity::getTable(), Session::getActiveEntity()), $allowed)) ?: [-1];
+    }
+
     static function syncAgents(): bool {
-        $entities = array_values(getSonsOf(Entity::getTable(), Session::getActiveEntity()));
+        $entities = self::getUserEntities();
         $ids = (new Connection())->find(['is_deleted' => 0, 'is_conn_active' => 1, Entity::getForeignKeyField() => $entities]);
         $allOk = true;
         foreach ($ids as $id) {
@@ -693,7 +779,7 @@ class WazuhAgent extends CommonDBTM {
            . ', name: ' . ($wazuhConfig->fields['name'] ?? '')
            . ', url: ' . ($wazuhConfig->fields['server_url'] ?? ''));
 
-       $agents = self::fetchAgentsFromWazuh($wazuhConfig);
+       $agents = static::fetchAgentsFromWazuh($wazuhConfig);
         if (empty($agents)) {
             PluginLogger::error(__FUNCTION__ . ' Empty agents.');
             return false;
@@ -752,8 +838,9 @@ class WazuhAgent extends CommonDBTM {
                 'WHERE' => [
                     'agent_id' => $agent['id'],
                     Connection::getForeignKeyField() => $wazuhConfig->fields['id'],
-                    Entity::getForeignKeyField() => $active_entity,
-                ]
+                ],
+                'ORDER' => self::PREFERRED_ORDER,
+                'LIMIT' => 1,
             ])->current();
 
             $agent_obj = new self();
@@ -761,6 +848,8 @@ class WazuhAgent extends CommonDBTM {
             try {
                 if ($existing_agent) {
                     $agent_data['id'] = $existing_agent['id'];
+                    // the entity of the connection is only the starting one
+                    unset($agent_data[Entity::getForeignKeyField()]);
 
                     PluginLogger::debug("Updating agent ID: " . $existing_agent['id'] . " with data: " . json_encode($agent_data));
 
