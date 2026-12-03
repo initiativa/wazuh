@@ -283,12 +283,18 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
 
         global $DB;
 
+        // the device id comes from the request: no tree data of a device the user cannot read
+        $device_id = (int) $item_id;
+        if ($device_id <= 0 || !static::newDeviceInstance()->can($device_id, READ)) {
+            $device_id = 0;
+        }
+
         $parent_map = [];
         $criteria = [
             'SELECT' => ['id', static::getForeignKeyField() . ' as parent_id'],
             'FROM' => static::getTable(),
             'WHERE' => [
-                static::getDeviceForeignKeyField() => $item_id,
+                static::getDeviceForeignKeyField() => $device_id,
                 'is_deleted' => 0,
                 static::getForeignKeyField() => ['<>', 0],
             ]
@@ -304,7 +310,7 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
             'SELECT' => [static::getForeignKeyField() . ' as parent_id', new QueryExpression('COUNT(*) as total')],
             'FROM' => static::getTable(),
             'WHERE' => [
-                static::getDeviceForeignKeyField() => $item_id,
+                static::getDeviceForeignKeyField() => $device_id,
                 'is_deleted' => 0,
                 static::getForeignKeyField() => ['<>', 0],
             ],
