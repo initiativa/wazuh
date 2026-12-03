@@ -234,6 +234,120 @@ class AgentEntityTest extends WazuhTestCase {
         $this->assertFalse($this->moveConnection($recursive, $this->second));
         $this->assertTrue($this->moveConnection($plain, $this->second));
     }
+
+    private const TABS = [ComputerTab::class, ComputerAlertsTab::class, NetworkEqTab::class, NetworkEqAlertsTab::class];
+
+    private function createDeviceOf(string $tab, int $entity): \CommonDBTM {
+        $device = $tab::newDeviceInstance();
+        $device->getFromDB($device instanceof Computer ? $this->createComputer($entity) : $this->createNetworkEquipment($entity));
+        return $device;
+    }
+
+    private function createFinding(string $tab, int $device_id, int $entity, int $parent = 0, ?string $key = null): int {
+        global $DB;
+
+        $DB->insert($tab::getTable(), [
+            'name' => 'finding', 'key' => $key ?? $this->unique('key'), 'entities_id' => $entity,
+            $tab::getDeviceForeignKeyField() => $device_id, $tab::getForeignKeyField() => $parent,
+        ]);
+        return (int) $DB->insertId();
+    }
+
+    private function findingEntity(string $tab, int $id): int {
+        $finding = new $tab();
+        $this->assertTrue($finding->getFromDB($id));
+        return (int) $finding->fields['entities_id'];
+    }
+
+    public function testFindingsFollowTheirDevice(): void {
+        foreach (self::TABS as $tab) {
+            $device = $this->createDeviceOf($tab, 0);
+            $other = $this->createDeviceOf($tab, 0);
+            $parent = $this->createFinding($tab, $device->getID(), 0);
+            $child = $this->createFinding($tab, $device->getID(), 0, $parent);
+            $foreign = $this->createFinding($tab, $other->getID(), 0);
+            // the same finding stored again in the new entity, and one stored in two old entities
+            $old = $this->createFinding($tab, $device->getID(), 0, $parent, 'dup_a');
+            $this->createFinding($tab, $device->getID(), $this->first, $parent, 'dup_a');
+            $this->createFinding($tab, $device->getID(), 0, $parent, 'dup_b');
+            $newest = $this->createFinding($tab, $device->getID(), $this->second, $parent, 'dup_b');
+
+            $this->assertTrue($device->update(['id' => $device->getID(), 'entities_id' => $this->first]));
+            $this->assertSame(
+                [$this->first, $this->first, 0, 0, $this->first],
+                array_map(fn($id) => $this->findingEntity($tab, $id), [$parent, $child, $foreign, $old, $newest]),
+                $tab
+            );
+        }
+    }
+
+    public function testBrowseViewGivesNoTreeDataOfAnUnreadableDevice(): void {
+        if (!is_dir(GLPI_ROOT . '/public/lib')) {
+            $this->markTestSkipped('Rendering needs the built GLPI assets (public/lib).');
+        }
+        foreach (self::TABS as $tab) {
+            $device_id = $this->createDeviceOf($tab, $this->second)->getID();
+            $parent = $this->createFinding($tab, $device_id, $this->second);
+            $child = $this->createFinding($tab, $device_id, $this->second, $parent);
+            // the tree data is sent only with a listed row: one left in the entity of the user
+            $this->createFinding($tab, $device_id, $this->first);
+            foreach (['glpi' => true, $this->createUser($this->first, true) => false] as $user => $expected) {
+                $this->login($user);
+                $params = \Search::manageParams($tab, $tab::getDeviceSearchParams($device_id), false);
+                ob_start();
+                try {
+                    $tab::showBrowseView($tab, $params);
+                } finally {
+                    $html = ob_get_clean();
+                }
+                $this->assertStringContainsString('_tree_parent_map', $html);
+                $this->assertSame($expected, str_contains($html, 'u0022' . $child . '\\u0022'), "$tab as $user");
+            }
+            $this->login('glpi');
+        }
+    }
+
+    public function testSyscheckDirectoryIsStoredInTheEntityOfTheDevice(): void {
+        foreach ([ComputerAlertsTab::class, NetworkEqAlertsTab::class] as $tab) {
+            $device = $this->createDeviceOf($tab, $this->first);
+            $data = [
+                'name' => 'syscheck_integrity_changed',
+                'syscheck' => json_encode(['path' => '/etc/ssh/sshd_config'], JSON_UNESCAPED_SLASHES),
+                $tab::getDeviceForeignKeyField() => $device->getID(),
+            ];
+            $create = new \ReflectionMethod($tab, 'createParentItem');
+            $ids = [];
+            foreach ([0, $this->second, $this->first] as $active) {
+                $this->setEntity($active, true);
+                $ids[] = $create->invoke(null, $data, new $tab(), $this->first);
+            }
+            $this->assertCount(1, array_unique($ids), $tab);
+            $this->assertSame($this->first, $this->findingEntity($tab, (int) $ids[0]));
+            $this->setEntity(0, true);
+        }
+    }
+
+    public function testFetchCooldownIsPerDevice(): void {
+        foreach ([ComputerAlertsTab::class => 'queryAlertsByAgentIds', ComputerTab::class => 'queryVulnerabilitiesByAgentIds'] as $tab => $method) {
+            $tab::initWazuhConnection('https://wazuh.invalid', 9200, 'test', (new \GLPIKey())->encrypt('test'), []);
+            [$one, $two] = [$this->createDeviceOf($tab, 0), $this->createDeviceOf($tab, 0)];
+            $early = function ($device) use ($tab, $method): bool {
+                ob_start();
+                try {
+                    $result = $tab::$method(['001'], $device);
+                } finally {
+                    ob_end_clean();
+                }
+                return is_array($result) && ($result['error'] ?? '') === 'To early.';
+            };
+            $this->assertFalse($early($one));
+            $this->assertTrue($early($one));
+            $this->assertFalse($early($two), 'same agent id on another server');
+            $this->setEntity($this->first, true);
+            $this->assertTrue($early($one), 'changing the active entity does not reset it');
+            $this->setEntity(0, true);
+        }
+    }
 }
 
 /** Agent whose Wazuh API answer is given by the test. */

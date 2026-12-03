@@ -326,7 +326,7 @@ trait IndexerRequestsTrait {
         }
 
         $currentTime = time();
-        $session_key = PluginConfig::VQUERY_TIME_SESSION_KEY . '_' . $agentIds[0] . '_' . Session::getActiveEntity();
+        $session_key = PluginConfig::VQUERY_TIME_SESSION_KEY . '_' . $agentIds[0] . '_' . $device->getType() . '_' . $device->getID();
 
         $lastExecutionTime = isset($_SESSION[$session_key]) ? $_SESSION[$session_key] : -1;
 
@@ -418,7 +418,7 @@ trait IndexerRequestsTrait {
         }
 
         $currentTime = time();
-        $session_key = PluginConfig::VQUERY_ALERT_TIME_SESSION_KEY . '_' . $agentIds[0] . '_' . Session::getActiveEntity();
+        $session_key = PluginConfig::VQUERY_ALERT_TIME_SESSION_KEY . '_' . $agentIds[0] . '_' . $device->getType() . '_' . $device->getID();
 
         $lastExecutionTime = $_SESSION[$session_key] ?? -1;
 
