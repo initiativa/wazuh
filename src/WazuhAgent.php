@@ -25,6 +25,7 @@ use Config;
 use Entity;
 use Exception;
 use Glpi\Application\View\TemplateRenderer;
+use Glpi\DBAL\QuerySubQuery;
 use GlpiPlugin\Conformitas\User_Item;
 use GlpiPlugin\Wazuh\Traits\FieldValidation;
 use Migration;
@@ -449,13 +450,50 @@ class WazuhAgent extends CommonDBTM {
         return $device?->getFromDB($item_id) ? $device : null;
     }
 
-    /** Hook item_update of Computer / NetworkEquipment: linked agents follow the entity of their device. */
+    /** Hook item_update of Computer / NetworkEquipment: linked agents and findings follow the entity of their device. */
     public static function followDevice(CommonDBTM $device): void {
         if (!in_array(Entity::getForeignKeyField(), $device->updates, true)) {
             return;
         }
         foreach ((new self())->find(['itemtype' => $device->getType(), 'item_id' => $device->getID()]) as $agent) {
             self::updateInternally(['id' => $agent['id'], Entity::getForeignKeyField() => $device->getEntityID()]);
+        }
+        $tabs = $device instanceof Computer
+            ? [ComputerTab::class, ComputerAlertsTab::class]
+            : [NetworkEqTab::class, NetworkEqAlertsTab::class];
+        foreach ($tabs as $tab) {
+            self::moveFindings($tab, $device);
+        }
+    }
+
+    /** Moves the vulnerabilities / alerts of a device to its entity. */
+    private static function moveFindings(string $tab, CommonDBTM $device): void {
+        global $DB;
+
+        $table = $tab::getTable();
+        $entity_fkey = Entity::getForeignKeyField();
+        $entity_id = $device->getEntityID();
+        $to_move = [$tab::getDeviceForeignKeyField() => $device->getID(), $entity_fkey => ['<>', $entity_id]];
+
+        // (key, entity) is unique: a finding the new entity already has stays where it is
+        $used = [];
+        $existing = $DB->request(['SELECT' => 'key', 'FROM' => $table, 'WHERE' => [
+            $entity_fkey => $entity_id,
+            'key' => new QuerySubQuery(['SELECT' => 'key', 'FROM' => $table, 'WHERE' => $to_move]),
+        ]]);
+        foreach ($existing as $row) {
+            $used[mb_strtolower($row['key'])] = true;
+        }
+        $ids = [];
+        foreach ($DB->request(['SELECT' => ['id', 'key'], 'FROM' => $table, 'WHERE' => $to_move, 'ORDER' => 'id DESC']) as $row) {
+            $key = mb_strtolower($row['key']);
+            if (!isset($used[$key])) {
+                $used[$key] = true;
+                $ids[] = $row['id'];
+            }
+        }
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $DB->update($table, [$entity_fkey => $entity_id], ['id' => $chunk]);
         }
     }
 

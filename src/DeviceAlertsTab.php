@@ -190,7 +190,7 @@ abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable
             $founded_item = reset($founded);
             $founded_item_id = $founded_item['id'];
             if (isset($directories)) {
-                return self::subParentItem($item, $item_data, $fkey, $directories, $founded_item_id);
+                return self::subParentItem($item, $item_data, $fkey, $directories, $founded_item_id, $entity_id);
             }
             return $founded_item_id;
         }
@@ -208,16 +208,16 @@ abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable
         }
 
         if (isset($directories)) {
-            return self::subParentItem($item, $item_data, $fkey, $directories, $id);
+            return self::subParentItem($item, $item_data, $fkey, $directories, $id, $entity_id);
         }
 
         return $id;
     }
 
-    private static function subParentItem($item, $item_data, $fkey, $directories, int $parent_id): int | false {
+    private static function subParentItem($item, $item_data, $fkey, $directories, int $parent_id, int $entity_id): int | false {
             $dfounded = $item->find([
                 'name' => $directories[1],
-                Entity::getForeignKeyField() => Session::getActiveEntity(),
+                Entity::getForeignKeyField() => $entity_id,
                 static::getForeignKeyField() => $parent_id
             ]);
             if ($dfounded) {
@@ -227,6 +227,7 @@ abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable
             $did = $item->add([
                 'name' => $directories[1],
                 $fkey => $item_data[$fkey],
+                Entity::getForeignKeyField() => $entity_id,
                 static::getForeignKeyField() => $parent_id
             ]);
 
@@ -277,12 +278,18 @@ abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable
 
         global $DB;
 
+        // the device id comes from the request: no tree data of a device the user cannot read
+        $device_id = (int) $item_id;
+        if ($device_id <= 0 || !static::newDeviceInstance()->can($device_id, READ)) {
+            $device_id = 0;
+        }
+
         $parent_map = [];
         $criteria = [
             'SELECT' => ['id', static::getForeignKeyField() . ' as parent_id'],
             'FROM' => static::getTable(),
             'WHERE' => [
-                static::getDeviceForeignKeyField() => $item_id,
+                static::getDeviceForeignKeyField() => $device_id,
                 'is_deleted' => 0,
                 static::getForeignKeyField() => ['<>', 0],
             ]
@@ -298,7 +305,7 @@ abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable
             'SELECT' => [static::getForeignKeyField() . ' as parent_id', new QueryExpression('COUNT(*) as total')],
             'FROM' => static::getTable(),
             'WHERE' => [
-                static::getDeviceForeignKeyField() => $item_id,
+                static::getDeviceForeignKeyField() => $device_id,
                 'is_deleted' => 0,
                 static::getForeignKeyField() => ['<>', 0],
             ],
