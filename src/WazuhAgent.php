@@ -127,6 +127,7 @@ class WazuhAgent extends CommonDBTM {
            'WHERE' => [
                Connection::getTable() . '.is_conn_active' => 1,
                Connection::getTable() . '.is_deleted' => 0,
+               self::getTable() . '.is_deleted' => 0,
                'itemtype' => $itemtype,
                'item_id' => $item_id
            ]

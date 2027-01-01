@@ -176,54 +176,8 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
 
     static function cronFetchVulnerabilities($task = null): int
     {
-        global $DB;
-        $cron_status = 0;
-        PluginLogger::dev("Executing cron - FetchVulnerabilities.");
-
-        $agents = (new WazuhAgent())->find([
-            'itemtype' => 'Computer',
-        ]);
-        $device_ids = [];
-        foreach ($agents as $agent) {
-            $device_ids[] = $agent['item_id'];
-        }
-
-        if (!empty($device_ids)) {
-            if (count($device_ids) === 1) {
-                $device_ids = $device_ids[0];
-            }
-            $devices = (new Computer())->find([
-                'id' => $device_ids,
-            ]);
-            foreach ($devices as $device) {
-                ExtApi::fetchLatestVulnerabilities(Computer::getById($device['id']));
-            }
-        }
-
-        $agents = (new WazuhAgent())->find([
-            'itemtype' => 'NetworkEquipment',
-        ]);
-
-        $device_ids = [];
-        foreach ($agents as $agent) {
-            $device_ids[] = $agent['item_id'];
-        }
-
-        if (!empty($device_ids)) {
-            if (count($device_ids) === 1) {
-                $device_ids = $device_ids[0];
-            }
-            $devices = (new NetworkEquipment())->find([
-                'id' => $device_ids,
-            ]);
-            foreach ($devices as $device) {
-                ExtApi::fetchLatestVulnerabilities(NetworkEquipment::getById($device['id']));
-            }
-        }
-
-        return $cron_status;
+        return self::fetchAllDevices(ExtApi::fetchLatestVulnerabilities(...), $task);
     }
-
 
     /**
      * @param integer $ID
@@ -372,19 +326,54 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
         return $levels[strtolower($severity)] ?? 3;
     }
 
-    protected static function discontinue_all(int $device_id)
+    /** Active vulnerabilities of a device: what tells if a fetched one has to be written, by key. */
+    protected static function getActiveFindings(int $device_id): array
     {
         global $DB;
-        $DB->update(
-            static::getTable(),
-            [
-                'is_discontinue' => 1
-            ],
-            [
+        $findings = [];
+        $rows = $DB->request([
+            'SELECT' => ['key', 'v_detected', 'v_severity'],
+            'FROM' => static::getTable(),
+            'WHERE' => [
                 static::getDeviceForeignKeyField() => $device_id,
-                'is_deleted' => 0
-            ]
-        );
+                static::getForeignKeyField() => ['<>', 0],
+                'is_discontinue' => 0,
+            ],
+        ]);
+        foreach ($rows as $row) {
+            $findings[$row['key']] = [$row['v_detected'], $row['v_severity']];
+        }
+        return $findings;
+    }
+
+    /** Discontinues the vulnerabilities of a device that Wazuh no longer reports ($seen: reported keys). */
+    protected static function discontinueMissing(int $device_id, array $seen): void
+    {
+        global $DB;
+        $table = static::getTable();
+        $parent_fkey = static::getForeignKeyField();
+        $active = [static::getDeviceForeignKeyField() => $device_id, 'is_discontinue' => 0];
+
+        $missing = [];
+        foreach ($DB->request(['SELECT' => ['id', 'key'], 'FROM' => $table, 'WHERE' => $active]) as $row) {
+            if (!isset($seen[$row['key']])) {
+                $missing[] = $row['id'];
+            }
+        }
+        foreach (array_chunk($missing, 1000) as $ids) {
+            $DB->update($table, ['is_discontinue' => 1], ['id' => $ids]);
+        }
+
+        // tree headers are never reported: they are active while one of their vulnerabilities is
+        $headers = $DB->request([
+            'SELECT' => $parent_fkey,
+            'DISTINCT' => true,
+            'FROM' => $table,
+            'WHERE' => $active + ['is_deleted' => 0, $parent_fkey => ['<>', 0]],
+        ]);
+        foreach (array_chunk(array_column(iterator_to_array($headers, false), $parent_fkey), 1000) as $ids) {
+            $DB->update($table, ['is_discontinue' => 0], ['id' => $ids]);
+        }
     }
 
     protected static function createParentItem(array $item_data, CommonDBTM $item, int $entity_id): int | false {
@@ -396,11 +385,11 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
 
         $founded = $item->find([
             'name' => $item_data['name'],
-            'is_discontinue' => false,
+            'is_deleted' => 0,
             $fkey => $item_data[$fkey],
             Entity::getForeignKeyField() => $entity_id,
             static::getForeignKeyField() => 0
-        ]);
+        ], ['id']);
 
         if ($founded) {
             return reset($founded)['id'];

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Vulnerabilities: a new one no longer marks all the others as discontinued, and those Wazuh stops reporting are now discontinued
+- Alerts: nothing is skipped after an interrupted fetch or one with more than 10,000 alerts
+- Alert and vulnerability dates are converted to the GLPI timezone; alerts are no longer skipped when the Wazuh server is ahead of UTC
+- Scheduled fetch: a device that fails no longer stops the others; agents and findings in the trashbin no longer break it
+
 ### ToDo
 - tree mass selection items - TODO
 - bug if decoder.name == 'syscheck_integrity_changed' and filename comming straight from root dir

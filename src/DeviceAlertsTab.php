@@ -363,52 +363,7 @@ abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable
 
     static function cronFetchAlerts($task = null): int
     {
-        global $DB;
-        $cron_status = 0;
-        PluginLogger::dev("Executing cron - FetchAlerts.");
-
-        $agents = (new WazuhAgent())->find([
-            'itemtype' => 'Computer',
-        ]);
-        $device_ids = [];
-        foreach ($agents as $agent) {
-            $device_ids[] = $agent['item_id'];
-        }
-
-        if (!empty($device_ids)) {
-            if (count($device_ids) === 1) {
-                $device_ids = $device_ids[0];
-            }
-            $devices = (new Computer())->find([
-                'id' => $device_ids,
-            ]);
-            foreach ($devices as $device) {
-                ExtApi::fetchLatestAlerts(Computer::getById($device['id']));
-            }
-        }
-
-        $agents = (new WazuhAgent())->find([
-            'itemtype' => 'NetworkEquipment',
-        ]);
-
-        $device_ids = [];
-        foreach ($agents as $agent) {
-            $device_ids[] = $agent['item_id'];
-        }
-
-        if (!empty($device_ids)) {
-            if (count($device_ids) === 1) {
-                $device_ids = $device_ids[0];
-            }
-            $devices = (new NetworkEquipment())->find([
-                'id' => $device_ids,
-            ]);
-            foreach ($devices as $device) {
-                ExtApi::fetchLatestAlerts(NetworkEquipment::getById($device['id']));
-            }
-        }
-
-        return $cron_status;
+        return self::fetchAllDevices(ExtApi::fetchLatestAlerts(...), $task);
     }
 
     /**

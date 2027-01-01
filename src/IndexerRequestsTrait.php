@@ -68,6 +68,32 @@ trait IndexerRequestsTrait {
         return self::$isInitialized;
     }
 
+    /**
+     * Scheduled fetch: runs $fetch for every device linked to an agent. A device that fails does not stop the others.
+     *
+     * @return int cron status: 0, or -1 (partially processed) when a device failed
+     */
+    protected static function fetchAllDevices(callable $fetch, ?\CronTask $task): int {
+        $status = 0;
+        foreach ([Computer::class, NetworkEquipment::class] as $itemtype) {
+            $agents = (new WazuhAgent())->find(['itemtype' => $itemtype, 'is_deleted' => 0]);
+            foreach (array_unique(array_column($agents, 'item_id')) as $device_id) {
+                $device = new $itemtype();
+                if (!$device->getFromDB($device_id)) {
+                    continue;
+                }
+                try {
+                    $fetch($device);
+                } catch (\Throwable $e) {
+                    $status = -1;
+                    PluginLogger::error("Fetch failed for $itemtype $device_id: " . $e->getMessage());
+                    $task?->log("$itemtype $device_id: " . $e->getMessage());
+                }
+            }
+        }
+        return $status;
+    }
+
     private static function checkHostAvailability($host, $timeout = 5) {
         $ch = curl_init($host);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $timeout);
@@ -141,9 +167,15 @@ trait IndexerRequestsTrait {
             echo Html::scriptBlock("$(function() { displayAjaxMessageAfterRedirect(); }); ");
         }
 
+        $data = json_decode($response, true);
+        $is_partial = ($data['timed_out'] ?? false) || ($data['_shards']['failed'] ?? 0) > 0;
+        if ($is_partial) {
+            PluginLogger::error(__FUNCTION__ . " Partial answer ignored. $endpoint.");
+        }
+
         return [
-            'success' => ($httpCode >= 200 && $httpCode < 300),
-            'data' => json_decode($response, true),
+            'success' => ($httpCode >= 200 && $httpCode < 300) && !$is_partial,
+            'data' => $data,
             'http_code' => $httpCode
         ];
     }
@@ -170,42 +202,13 @@ trait IndexerRequestsTrait {
 
         $latestRecord = reset($records);
         if (isset($latestRecord['source_timestamp'])) {
-            $dt = DateTime::createFromFormat('Y-m-d H:i:s', $latestRecord['source_timestamp'], new DateTimeZone('UTC'));
-            return $dt->format('Y-m-d\TH:i:s\Z');
+            // stored in the session timezone, see convertIsoToMysqlDatetime()
+            return gmdate('Y-m-d\TH:i:s\Z', strtotime($latestRecord['source_timestamp']));
         } else {
             return 'now-7d/d';
         }
     }
 
-    protected static function getLatestDeviceVulnerabilityDetectionDate(CommonDBTM $device): string {
-        $clazz = static::class;
-        $item = new $clazz;
-        
-        if ($device instanceof Computer) {
-            $records = $item->find(
-                    ['computers_id' => $device->getID()],
-                    ['v_detected DESC'],
-                    1
-            );
-        }
-
-        if ($device instanceof NetworkEquipment) {
-            $records = $item->find(
-                    ['networkequipments_id' => $device->getID()],
-                    ['v_detected DESC'],
-                    1
-            );
-        }
-
-        $latestRecord = reset($records);
-        if (isset($latestRecord['v_detected'])) {
-            $dt = DateTime::createFromFormat('Y-m-d H:i:s', $latestRecord['v_detected'], new DateTimeZone('UTC'));
-            return $dt->format('Y-m-d\TH:i:s\Z');
-        } else {
-            return '2000-01-01T12:00:00Z';
-        }
-    }
-    
     public static function getTotalSize($query, CommonDBTM $device, $index = '/wazuh-states-vulnerabilities-*/_search'): int | bool {
         $query['size'] = 1;
         $query['from'] = 0;
@@ -225,9 +228,7 @@ trait IndexerRequestsTrait {
      * @return string query
      */
     public static function getQueryByAgentIds(array $agentIds, CommonDBTM $computer): array {
-        $latestDtStr = static::getLatestDeviceVulnerabilityDetectionDate($computer);
-        $agentIdsStr = json_encode($agentIds);
-        PluginLogger::debug("Quering Wazuh Indexer for agent: $agentIdsStr after: $latestDtStr");
+        PluginLogger::debug("Quering Wazuh Indexer for agent: " . json_encode($agentIds));
 
         $a = $agentIds;
         if (count($agentIds) == 1) {
@@ -248,13 +249,6 @@ trait IndexerRequestsTrait {
                         [
                             "term" => [
                                 "agent.id" => $a
-                            ]
-                        ],
-                        [
-                            "range" => [
-                                "vulnerability.detected_at" => [
-                                    "gt" => $latestDtStr
-                                ]
                             ]
                         ]
                     ]
@@ -281,10 +275,16 @@ trait IndexerRequestsTrait {
         }
 
         $query = [
+            // oldest first: the next fetch starts from the latest stored alert, so it resumes an interrupted one
             "sort" => [
                 [
+                    "timestamp" => [
+                        "order" => "asc"
+                    ]
+                ],
+                [
                     "_id" => [
-                        "order" => "desc"
+                        "order" => "asc"
                     ]
                 ]
             ],
@@ -339,31 +339,31 @@ trait IndexerRequestsTrait {
 
         $query = self::getQueryByAgentIds($agentIds, $device);
         
-        $total = self::getTotalSize($query, $device);
-        if (!$total) {
-            return false;
-        }
-        $totalPages = ceil($total / $pageSize);
+        $query['size'] = $pageSize;
+        $known = static::getActiveFindings($device->getID());
+        $seen = [];
 
-        PluginLogger::debug(__FUNCTION__ . " Total size: " . $total);
-        static::discontinue_all($device->getID());
-
-        for ($page = 0; $page < $totalPages; $page++) {
-            $from = $page * $pageSize;
-
-            $query['size'] = $pageSize;
-            $query['from'] = $from;
-
+        do {
             $result = self::executeQuery($query, $device);
-            if ($result['success']) {
-                foreach ($result['data']['hits']['hits'] as $res) {
-                    static::createItem($res, $device);
-                }
-            } else {
+            // no shards: no such index, which does not mean that the device has no vulnerabilities
+            if (!$result['success'] || empty($result['data']['_shards']['total'])) {
                 return false;
             }
-            usleep(100000);
-        }
+            $hits = $result['data']['hits']['hits'];
+            foreach ($hits as $res) {
+                $seen[$res['_id']] = true;
+                $state = [
+                    self::convertIsoToMysqlDatetime($res['_source']['vulnerability']['detected_at']),
+                    $res['_source']['vulnerability']['severity'] ?? '',
+                ];
+                if (($known[$res['_id']] ?? null) !== $state) {
+                    static::createItem($res, $device);
+                }
+            }
+            $query['search_after'] = end($hits)['sort'] ?? null;
+        } while (count($hits) === $pageSize);
+
+        static::discontinueMissing($device->getID(), $seen);
         return ['success' => true, 'data' => 'Fetch completed.'];
     }
 
@@ -467,7 +467,8 @@ trait IndexerRequestsTrait {
 
         try {
             $dateTime = new DateTime($isoDate, new DateTimeZone('UTC'));
-//            $dateTime->setTimezone(new DateTimeZone('UTC'));
+            // GLPI keeps the PHP and the database session in the same timezone
+            $dateTime->setTimezone(new DateTimeZone(date_default_timezone_get()));
             $year = (int) $dateTime->format('Y');
 
             if ($year <= 1) {
