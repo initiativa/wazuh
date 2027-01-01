@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Agent sync and fetch: a server URL ending with a slash works, as in the connection test
 - Agent sync: all the agents of a server are imported, not only the first 500
 - Vulnerabilities: a new one no longer marks all the others as discontinued, and those Wazuh stops reporting are now discontinued
 - Alerts: nothing is skipped after an interrupted fetch or one with more than 10,000 alerts

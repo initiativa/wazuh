@@ -50,7 +50,7 @@ trait IndexerRequestsTrait {
      * @return bool Initialization status
      */
     public static function initWazuhConnection($indexerUrl, $indexer_port, $username, $password, array $tlsOptions) {
-        self::$indexerUrl = rtrim($indexerUrl . ':' . $indexer_port, '/');
+        self::$indexerUrl = Connection::buildEndpointUrl($indexerUrl, $indexer_port);
         self::$username = $username;
         self::$password = (new \GLPIKey)->decrypt($password);
         self::$tlsOptions = $tlsOptions;

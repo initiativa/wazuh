@@ -622,14 +622,13 @@ class WazuhAgent extends CommonDBTM {
    static function fetchAgentsFromWazuh(Connection $config) {
 
        $config_name = $config->fields['name'];
-        $wazuh_server = $config->fields['server_url'];
-        $api_port = $config->fields['api_port'];
+        $api_url = Connection::buildEndpointUrl($config->fields['server_url'], $config->fields['api_port']);
         $api_user = $config->fields['api_username'];
         $api_password = (new \GLPIKey())->decrypt($config->fields['api_password']);
 
        $ch = curl_init();
        curl_setopt_array($ch, [
-           CURLOPT_URL => "$wazuh_server:$api_port/security/user/authenticate",
+           CURLOPT_URL => "$api_url/security/user/authenticate",
            CURLOPT_HTTPHEADER => array('Content-Type: application/json'),
            CURLOPT_USERPWD => "$api_user:$api_password",
            CURLOPT_RETURNTRANSFER => true,
@@ -645,7 +644,7 @@ class WazuhAgent extends CommonDBTM {
         $status_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 //        curl_close($ch);
 
-        PluginLogger::debug("Authentication attempt to Wazuh API: $status_code, URL: $wazuh_server:$api_port/security/user/authenticate");
+        PluginLogger::debug("Authentication attempt to Wazuh API: $status_code, URL: $api_url/security/user/authenticate");
 
         if ($curl_error) {
             PluginLogger::debug("cURL Error: $curl_error");
@@ -684,7 +683,7 @@ class WazuhAgent extends CommonDBTM {
         $limit = 500;
         $agents = [];
         do {
-            $url = "$wazuh_server:$api_port/agents?limit=$limit&offset=" . count($agents);
+            $url = "$api_url/agents?limit=$limit&offset=" . count($agents);
             $ch = curl_init();
             curl_setopt_array($ch, [
                 CURLOPT_URL => $url,

@@ -93,10 +93,10 @@ class FetchTest extends WazuhTestCase {
     }
 
     /** One run of the scheduled fetch for a device: a new session, so without cooldown. */
-    private function fetch(string $tab, CommonDBTM $device, int $page_size = 500): mixed {
+    private function fetch(string $tab, CommonDBTM $device, int $page_size = 500, string $url = 'http://127.0.0.1'): mixed {
         $this->publish();
         $this->clearCooldown();
-        $tab::initWazuhConnection('http://127.0.0.1', self::$port, 'test', (new \GLPIKey())->encrypt('test'), []);
+        $tab::initWazuhConnection($url, self::$port, 'test', (new \GLPIKey())->encrypt('test'), []);
         $method = method_exists($tab, 'getAgentAlerts') ? 'queryAlertsByAgentIds' : 'queryVulnerabilitiesByAgentIds';
         ob_start();
         try {
@@ -308,6 +308,19 @@ class FetchTest extends WazuhTestCase {
             $agents = WazuhAgent::fetchAgentsFromWazuh($this->apiConnection());
             $this->assertSame($this->state['agents'], $agents, "$count agents");
         }
+    }
+
+    public function testStoredUrlMayEndWithASlash(): void {
+        $connection = $this->apiConnection();
+        $connection->fields['server_url'] = 'http://127.0.0.1/';
+        $this->state['agents'] = [['id' => '001', 'name' => 'a1']];
+        $this->state['vulnerabilities'][] = $this->vulnerability('a', 'CVE-1');
+        $this->publish();
+        $this->assertSame($this->state['agents'], WazuhAgent::fetchAgentsFromWazuh($connection));
+
+        $device = $this->device(ComputerTab::class);
+        $this->fetch(ComputerTab::class, $device, 500, 'http://127.0.0.1/');
+        $this->assertSame(['a'], array_keys($this->findings(ComputerTab::class, $device, 'id')));
     }
 
     public function testSyncFailsWhenAPageOfAgentsFails(): void {
