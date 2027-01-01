@@ -51,7 +51,7 @@ class FetchTest extends WazuhTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->timezone = date_default_timezone_get();
-        $this->state = ['window' => 10000, 'fail_next_pages' => false, 'failed_shards' => 0, 'alerts' => [], 'vulnerabilities' => []];
+        $this->state = ['window' => 10000, 'fail_next_pages' => false, 'failed_shards' => 0, 'alerts' => [], 'vulnerabilities' => [], 'agents' => []];
     }
 
     protected function tearDown(): void {
@@ -289,6 +289,32 @@ class FetchTest extends WazuhTestCase {
 
         $this->assertSame(-1, $this->runCron($tab));
         $this->assertSame(['a'], array_keys($this->findings($tab, $healthy, 'id')));
+    }
+
+    private function apiConnection(): Connection {
+        global $DB;
+
+        $id = $this->createConnection(0);
+        $DB->update(Connection::getTable(), [
+            'server_url' => 'http://127.0.0.1', 'api_port' => self::$port, 'api_password' => (new \GLPIKey())->encrypt('test'),
+        ], ['id' => $id]);
+        return Connection::getById($id);
+    }
+
+    public function testAllPagesOfAgentsAreFetched(): void {
+        foreach ([1, 500, 1000, 1203] as $count) {
+            $this->state['agents'] = array_map(fn($i) => ['id' => sprintf('%03d', $i), 'name' => "a$i"], range(1, $count));
+            $this->publish();
+            $agents = WazuhAgent::fetchAgentsFromWazuh($this->apiConnection());
+            $this->assertSame($this->state['agents'], $agents, "$count agents");
+        }
+    }
+
+    public function testSyncFailsWhenAPageOfAgentsFails(): void {
+        $this->state['agents'] = array_map(fn($i) => ['id' => sprintf('%03d', $i), 'name' => "a$i"], range(1, 501));
+        $this->state['fail_next_pages'] = true;
+        $this->publish();
+        $this->assertFalse(WazuhAgent::syncAgent($this->apiConnection()));
     }
 
     public function testTrashedAgentIsIgnored(): void {

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Agent sync: all the agents of a server are imported, not only the first 500
 - Vulnerabilities: a new one no longer marks all the others as discontinued, and those Wazuh stops reporting are now discontinued
 - Alerts: nothing is skipped after an interrupted fetch or one with more than 10,000 alerts
 - Alert and vulnerability dates are converted to the GLPI timezone; alerts are no longer skipped when the Wazuh server is ahead of UTC

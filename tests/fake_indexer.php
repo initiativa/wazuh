@@ -1,16 +1,36 @@
 <?php
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Router of "php -S": the part of the Wazuh indexer search API used by the plugin
- * (agent.id term, date range, sort, from / size, search_after, result window).
+ * Router of "php -S": the parts of the Wazuh server API (login, agents) and of the indexer search API
+ * (agent.id term, date range, sort, from / size, search_after, result window) used by the plugin.
  * Its documents and options are read from the JSON file in WAZUH_FAKE_INDEXER.
  */
 
 $state = json_decode((string) file_get_contents(getenv('WAZUH_FAKE_INDEXER')), true);
+header('Content-Type: application/json');
+
+// Wazuh server API: login and paged agent list (500 per page at most, as requested by the plugin)
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if ($path === '/security/user/authenticate') {
+    echo json_encode(['data' => ['token' => 'test']]);
+    exit;
+}
+if ($path === '/agents') {
+    $offset = (int) ($_GET['offset'] ?? 0);
+    if ($offset > 0 && $state['fail_next_pages']) {
+        http_response_code(503);
+        exit;
+    }
+    echo json_encode(['data' => [
+        'affected_items' => array_slice($state['agents'], $offset, (int) $_GET['limit']),
+        'total_affected_items' => count($state['agents']),
+    ]]);
+    exit;
+}
+
 $query = json_decode((string) file_get_contents('php://input'), true);
 $index = str_contains($_SERVER['REQUEST_URI'], 'alerts') ? 'alerts' : 'vulnerabilities';
 $from = $query['from'] ?? 0;
-header('Content-Type: application/json');
 
 $fail = static function (int $status, string $reason): never {
     http_response_code($status);
