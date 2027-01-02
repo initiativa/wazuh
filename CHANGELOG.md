@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The CA certificate of a connection works on servers with cURL older than 7.77, such as RHEL 9 and its derivatives: it caused a fatal error there
+- A new connection offers a valid synchronization interval, and one day or more is accepted
+
 ### ToDo
 - tree mass selection items - TODO
 - bug if decoder.name == 'syscheck_integrity_changed' and filename comming straight from root dir

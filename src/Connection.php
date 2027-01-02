@@ -87,6 +87,11 @@ class Connection extends CommonDBTM implements Upgradeable {
         return $input;
     }
 
+    #[\Override]
+    public function post_getEmpty() {
+        $this->fields['sync_interval'] = DAY_TIMESTAMP; // GLPI does not read the default of the column
+    }
+
     /**
      * cURL TLS options for every outbound call to this Wazuh connection.
      * Certificate and host name verification are on unless the connection explicitly disables it;
@@ -106,9 +111,20 @@ class Connection extends CommonDBTM implements Upgradeable {
         ];
         $ca_pem = trim((string) ($this->fields['tls_ca_pem'] ?? ''));
         if ($ca_pem !== '') {
-            $options[CURLOPT_CAINFO_BLOB] = $ca_pem;
+            // a file, not CURLOPT_CAINFO_BLOB: RHEL 9 has curl 7.76, which does not support it
+            $options[CURLOPT_CAINFO] = self::writeCaFile($ca_pem);
         }
         return $options;
+    }
+
+    /** Written again on each use, as GLPI cleans its temporary directory. A failed write makes cURL refuse the connection. */
+    private static function writeCaFile(string $ca_pem): string {
+        $file = GLPI_TMP_DIR . '/wazuh_ca_' . hash('sha256', $ca_pem) . '.pem';
+        // renamed, so that a parallel request never reads half a file
+        $new_file = tempnam(GLPI_TMP_DIR, 'wazuh_ca_');
+        file_put_contents($new_file, $ca_pem);
+        rename($new_file, $file);
+        return $file;
     }
 
     /**
@@ -352,7 +368,7 @@ class Connection extends CommonDBTM implements Upgradeable {
         self::validateUrl($input, $validation_errors, 'indexer_url');
         self::validateIntMinMax($input, $validation_errors, 'api_port');
         self::validateIntMinMax($input, $validation_errors, 'indexer_port');
-        self::validateIntMinMax($input, $validation_errors, 'sync_interval', 60);
+        self::validateIntMinMax($input, $validation_errors, 'sync_interval', 60, 4294967295); // the column is an unsigned int
         self::validateTextLength($input, $validation_errors, 'name', 2);
         self::validateTextLength($input, $validation_errors, 'api_username', 0);
         self::validateTextLength($input, $validation_errors, 'api_password', 0);
