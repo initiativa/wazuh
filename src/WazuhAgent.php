@@ -127,6 +127,7 @@ class WazuhAgent extends CommonDBTM {
            'WHERE' => [
                Connection::getTable() . '.is_conn_active' => 1,
                Connection::getTable() . '.is_deleted' => 0,
+               self::getTable() . '.is_deleted' => 0,
                'itemtype' => $itemtype,
                'item_id' => $item_id
            ]
@@ -621,14 +622,13 @@ class WazuhAgent extends CommonDBTM {
    static function fetchAgentsFromWazuh(Connection $config) {
 
        $config_name = $config->fields['name'];
-        $wazuh_server = $config->fields['server_url'];
-        $api_port = $config->fields['api_port'];
+        $api_url = Connection::buildEndpointUrl($config->fields['server_url'], $config->fields['api_port']);
         $api_user = $config->fields['api_username'];
         $api_password = (new \GLPIKey())->decrypt($config->fields['api_password']);
 
        $ch = curl_init();
        curl_setopt_array($ch, [
-           CURLOPT_URL => "$wazuh_server:$api_port/security/user/authenticate",
+           CURLOPT_URL => "$api_url/security/user/authenticate",
            CURLOPT_HTTPHEADER => array('Content-Type: application/json'),
            CURLOPT_USERPWD => "$api_user:$api_password",
            CURLOPT_RETURNTRANSFER => true,
@@ -644,7 +644,7 @@ class WazuhAgent extends CommonDBTM {
         $status_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 //        curl_close($ch);
 
-        PluginLogger::debug("Authentication attempt to Wazuh API: $status_code, URL: $wazuh_server:$api_port/security/user/authenticate");
+        PluginLogger::debug("Authentication attempt to Wazuh API: $status_code, URL: $api_url/security/user/authenticate");
 
         if ($curl_error) {
             PluginLogger::debug("cURL Error: $curl_error");
@@ -679,46 +679,52 @@ class WazuhAgent extends CommonDBTM {
 
         $token = $auth_data['data']['token'];
 
-        // Now use the token to fetch agents
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, "$wazuh_server:$api_port/agents?pretty=true&limit=500");
-        curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-            'Content-Type: application/json',
-            "Authorization: Bearer $token"
-        ));
-        curl_setopt_array($ch, $config->getCurlTlsOptions());
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        // Now use the token to fetch agents, page by page (500 is the default maximum of the API)
+        $limit = 500;
+        $agents = [];
+        do {
+            $url = "$api_url/agents?limit=$limit&offset=" . count($agents);
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL => $url,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json', "Authorization: Bearer $token"],
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT => 30,
+            ]);
+            curl_setopt_array($ch, $config->getCurlTlsOptions());
 
-        $response = curl_exec($ch);
-        $curl_error = curl_error($ch);
-        $status_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-//        curl_close($ch);
+            $response = curl_exec($ch);
+            $curl_error = curl_error($ch);
+            $status_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-        PluginLogger::debug("Fetching agents from Wazuh API: $status_code, URL: $wazuh_server:$api_port/agents?pretty=true&limit=500");
+            PluginLogger::debug("Fetching agents from Wazuh API: $status_code, URL: $url");
 
-        if ($curl_error) {
-            PluginLogger::debug("cURL Error: $curl_error");
-            Session::addMessageAfterRedirect(
-                    __('Connection error to Wazuh API', 'wazuh') . ": " . htmlescape($curl_error),
-                    true,
-                    ERROR
-            );
-            return [];
-        }
+            if ($curl_error) {
+                PluginLogger::debug("cURL Error: $curl_error");
+                Session::addMessageAfterRedirect(
+                        __('Connection error to Wazuh API', 'wazuh') . ": " . htmlescape($curl_error),
+                        true,
+                        ERROR
+                );
+                return [];
+            }
 
-        // Process response
-        if ($status_code == 200) {
-            $agents_data = json_decode($response, true);
+            if ($status_code != 200) {
+                Session::addMessageAfterRedirect(
+                        __('Error fetching agents from Wazuh API', 'wazuh') . ": " . $status_code,
+                        true,
+                        ERROR
+                );
+                return [];
+            }
+
             PluginLogger::debug(__FUNCTION__ . ' agents data: ' . $response);
-            return $agents_data['data']['affected_items'] ?? [];
-        } else {
-            Session::addMessageAfterRedirect(
-                    __('Error fetching agents from Wazuh API', 'wazuh') . ": " . $status_code,
-                    true,
-                    ERROR
-            );
-            return [];
-        }
+            $page = json_decode($response, true)['data']['affected_items'] ?? [];
+            array_push($agents, ...$page);
+        } while (count($page) === $limit);
+
+        return $agents;
     }
 
 

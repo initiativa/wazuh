@@ -92,7 +92,8 @@ class NetworkEqAlertsTab extends DeviceAlertsTab {
         global $DB;
         $key = $result['_id'];
         $item = new self();
-        $founded = $item->find(['key' => $key, Entity::getForeignKeyField() => $device->getEntityID(), 'is_deleted' => 0]);
+        // also in the trashbin: the key is unique, and a trashed record stays there
+        $founded = $item->find(['key' => $key, Entity::getForeignKeyField() => $device->getEntityID()]);
 
         if (count($founded) > 1) {
             throw new \RuntimeException("Founded ComputerTab collection exceeded limit 1.");
