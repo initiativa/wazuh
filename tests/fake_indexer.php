@@ -51,6 +51,16 @@ foreach ($query['query']['bool']['must'] as $clause) {
     foreach ($clause['term'] ?? [] as $field => $expected) {
         $hits = array_filter($hits, static fn($doc) => $value($doc, $field) === (string) $expected);
     }
+    if (isset($clause['bool']['should'])) {
+        $hits = array_filter($hits, static function ($doc) use ($value, $clause) {
+            foreach ($clause['bool']['should'] as $option) {
+                if ($value($doc, key($option['term'])) === (string) current($option['term'])) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
     foreach ($clause['range'] ?? [] as $field => $range) {
         // 'now-7d/d' (no stored alert yet) matches everything
         $min = $range['gte'] ?? $range['gt'];

@@ -88,6 +88,16 @@ class FetchTest extends WazuhTestCase {
         return ['_id' => $id, '_source' => ['agent' => ['id' => $agent], 'decoder' => ['name' => 'sshd'], 'timestamp' => $timestamp]];
     }
 
+    /** A document of wazuh-states-vulnerabilities in Wazuh 5: no description, classification, enumeration nor reference. */
+    private function vulnerability5(string $id, string $cve, string $agent = '001'): array {
+        return ['_id' => $id, '_source' => [
+            'wazuh' => ['agent' => ['id' => $agent, 'name' => 'web']],
+            'vulnerability' => ['id' => $cve, 'severity' => 'High', 'detected_at' => '2026-12-20T10:00:00.000Z', 'category' => 'Packages',
+                'score' => ['base' => 7.5], 'scanner' => ['vendor' => 'Wazuh', 'reference' => "https://cti.example/$cve"]],
+            'package' => ['name' => 'p', 'version' => '1.0', 'path' => null],
+        ]];
+    }
+
     private function publish(): void {
         file_put_contents(self::$state_file, json_encode($this->state));
     }
@@ -328,6 +338,20 @@ class FetchTest extends WazuhTestCase {
         $this->state['fail_next_pages'] = true;
         $this->publish();
         $this->assertFalse(WazuhAgent::syncAgent($this->apiConnection()));
+    }
+
+    #[DataProvider('vulnerabilityTabs')]
+    public function testVulnerabilitiesOfWazuh5AreFetched(string $tab): void {
+        $device = $this->device($tab);
+        $this->state['vulnerabilities'] = [$this->vulnerability5('a', 'CVE-1'), $this->vulnerability5('b', 'CVE-2'), $this->vulnerability5('c', 'CVE-3', '002')];
+        $this->fetch($tab, $device);
+        $this->assertEquals(['a' => 0, 'b' => 0], $this->findings($tab, $device, 'is_discontinue'));
+        $this->assertSame('https://cti.example/CVE-1', $this->findings($tab, $device, 'v_reference')['a']);
+        $this->assertSame('p', $this->findings($tab, $device, 'p_name')['a']);
+
+        unset($this->state['vulnerabilities'][0]);
+        $this->fetch($tab, $device);
+        $this->assertEquals(['a' => 1, 'b' => 0], $this->findings($tab, $device, 'is_discontinue'));
     }
 
     public function testTrashedAgentIsIgnored(): void {

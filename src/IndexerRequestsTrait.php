@@ -247,8 +247,13 @@ trait IndexerRequestsTrait {
                 "bool" => [
                     "must" => [
                         [
-                            "term" => [
-                                "agent.id" => $a
+                            // the index pattern matches Wazuh 4 and 5, but the agent id moved in Wazuh 5
+                            "bool" => [
+                                "should" => [
+                                    ["term" => ["agent.id" => $a]],
+                                    ["term" => ["wazuh.agent.id" => $a]]
+                                ],
+                                "minimum_should_match" => 1
                             ]
                         ]
                     ]
@@ -351,6 +356,11 @@ trait IndexerRequestsTrait {
             }
             $hits = $result['data']['hits']['hits'];
             foreach ($hits as $res) {
+                // Wazuh 5 sends no description, dates only when known, and its own link
+                $res['_source']['vulnerability'] += [
+                    'description' => '', 'detected_at' => null, 'published_at' => null,
+                    'reference' => $res['_source']['vulnerability']['scanner']['reference'] ?? '',
+                ];
                 $seen[$res['_id']] = true;
                 $state = [
                     self::convertIsoToMysqlDatetime($res['_source']['vulnerability']['detected_at']),
