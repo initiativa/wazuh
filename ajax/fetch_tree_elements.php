@@ -6,15 +6,13 @@ use GlpiPlugin\Wazuh\ComputerTab;
 use GlpiPlugin\Wazuh\PluginLogger;
 use GlpiPlugin\Wazuh\NetworkEqAlertsTab;
 use GlpiPlugin\Wazuh\NetworkEqTab;
-use GlpiPlugin\Wazuh\WazuhAgent;
 
 use \Glpi\DBAL\QueryExpression;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use function Safe\json_encode;
 
-// Check user session and rights
+// The right on the findings is checked below, once the itemtype is known
 Session::checkLoginUser();
-Session::checkRight(WazuhAgent::$rightname, READ);
 
 const PAGE_SIZE = 10;
 

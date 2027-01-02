@@ -36,15 +36,7 @@ class WazuhProfile extends \Profile {
    }
    
    static function initProfile() {
-      $profileRight = new \ProfileRight();
-      
-      foreach ($_SESSION['glpiactiveprofile'] as $key => $val) {
-         if (strpos($key, 'plugin_wazuh_') !== false) {
-            $profileRight->deleteByCriteria(['profiles_id' => $_SESSION['glpiactiveprofile']['id'], 
-                                           'name' => $key]);
-         }
-      }
-      
+      // only the missing ones: this also runs on upgrade
       self::addDefaultProfileInfos($_SESSION['glpiactiveprofile']['id'],
                 [
                     WazuhAgent::$rightname => \ALLSTANDARDRIGHT,

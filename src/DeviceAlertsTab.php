@@ -354,7 +354,7 @@ abstract class DeviceAlertsTab extends CommonTreeDropdown implements Upgradeable
 
     static function cronInfo($name) {
         switch ($name) {
-            case 'fetchalerts' :
+            case 'FetchAlerts' :
                 return array('description' => __('Fetch alerts information for linked with Wazuh\'s Agents, Computers and NetworkEquipments.'),
                     'parameter'   => __('None'));
         }

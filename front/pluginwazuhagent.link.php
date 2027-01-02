@@ -4,7 +4,6 @@
  * Agent synchronization for Wazuh plugin
  */
 
-use GlpiPlugin\Wazuh\Connection;
 use GlpiPlugin\Wazuh\WazuhAgent;
 
 // Check if user has access to this page
@@ -35,21 +34,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     return;
 }
 
-// Get configuration
-$config = new Connection();
-$config->getFromDB(1);
-
 // Link agents to devices
 $result = WazuhAgent::linkAgents();
 $not_linked = $result['to_link'] - $result['linked'];
-
-if ($not_linked === 0) {
-    // Update last sync time
-    $config->update([
-        'id' => 1,
-        'last_sync' => date('Y-m-d H:i:s')
-    ]);
-}
 
 if ($result['to_link'] === 0) {
     Session::addMessageAfterRedirect(

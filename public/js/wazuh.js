@@ -268,7 +268,7 @@ function wazuhFetchPageableTreeData(element, formId, successFunction = null) {
         };
     }
     $.ajax({
-        url: '/plugins/wazuh/ajax/fetch_tree_elements.php',
+        url: CFG_GLPI.root_doc + '/plugins/wazuh/ajax/fetch_tree_elements.php',
         type: 'GET',
         data: {
             itemtype: encodeURIComponent(element.getAttribute('data-itemtype')),
@@ -589,7 +589,7 @@ function wazuhTestApiConnection(testButton, connId) {
         connid: connId,
     };
 
-    wazuhTestConnection(testButton, data, '/plugins/wazuh/ajax/check_api_connection.php');
+    wazuhTestConnection(testButton, data, CFG_GLPI.root_doc + '/plugins/wazuh/ajax/check_api_connection.php');
 }
 
 function wazuhTestIndexerConnection(testButton, connId) {
@@ -602,7 +602,7 @@ function wazuhTestIndexerConnection(testButton, connId) {
         connid: connId,
     };
 
-    wazuhTestConnection(testButton, data, '/plugins/wazuh/ajax/check_indexer_connection.php');
+    wazuhTestConnection(testButton, data, CFG_GLPI.root_doc + '/plugins/wazuh/ajax/check_indexer_connection.php');
 }
 
 function wazuhTestConnection(testButton, data, url) {
