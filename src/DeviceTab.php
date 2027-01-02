@@ -167,7 +167,7 @@ abstract class DeviceTab extends CommonTreeDropdown implements Upgradeable, Tree
     
     static function cronInfo($name): array {
         switch ($name) {
-            case 'fetchvulenrabilities' :
+            case 'FetchVulnerabilities' :
                 return array('description' => __('Fetch vulnerabilities information for linked with Wazuh\'s Agents, Computers and NetworkEquipments.'),
                     'parameter'   => __('None'));
         }

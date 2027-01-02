@@ -34,7 +34,6 @@ use Migration;
 
 class Connection extends CommonDBTM implements Upgradeable {
     use FieldValidation;
-    use DefaultsTrait;
 
     public static string $rightname = 'plugin_wazuh_connection';
 
@@ -305,7 +304,6 @@ class Connection extends CommonDBTM implements Upgradeable {
         $migration->addField($table, 'tls_ca_pem', 'text');
 
         $migration->migrationOneTable($table);
-        self::defaultsConfigData($table);
 
         $migration->updateDisplayPrefs(
             [
