@@ -8,6 +8,28 @@ document.addEventListener('DOMContentLoaded', function() {
     initWazuhPlugin();
 });
 
+/**
+ * Clicks on [data-wazuh-click]: inline handlers are blocked by the Content Security Policy of GLPI.
+ * Listening on the document also covers the elements loaded later (tabs, search results).
+ */
+const WAZUH_CLICK_ACTIONS = {
+    'toggle-password': (element, target) => toggleWazuhPassword(target),
+    'test-api': (element, target) => wazuhTestApiConnection(element, target),
+    'test-indexer': (element, target) => wazuhTestIndexerConnection(element, target),
+    'expand-all': (element, target) => wazuhExpandAllTreeNodes(element, target),
+    'collapse-all': (element, target) => wazuhCollapseAllTreeNodes(element, target),
+    'check-all': (element, target) => checkAsCheckboxes(element, target, '.massive_action_checkbox'),
+    'select': (element, target) => wazuhTreeCheckChanged(element, target, element.dataset.wazuhItemtype),
+    'toggle': (element, target) => wazuhToggleTreeNode(element, target),
+};
+
+document.addEventListener('click', function(event) {
+    const element = event.target.closest('[data-wazuh-click]');
+    if (element) {
+        WAZUH_CLICK_ACTIONS[element.dataset.wazuhClick](element, element.dataset.wazuhTarget);
+    }
+});
+
 function wazuhExpandAllTreeNodes(buttonElement, tableId) {
     const table = document.getElementById(tableId);
     table.querySelectorAll('.tree-node').forEach(function (node) {
