@@ -1,7 +1,7 @@
 {# SPDX-License-Identifier: GPL-3.0-or-later #}
 {# 
  # Template for displaying tree structure of search results
- # using has_child_ids and has_parent_ids
+ # using has_child_ids
  #}
 
 {% set searchform_id = data['searchform_id']|default('search_' ~ rand) %}
@@ -17,7 +17,7 @@
               <div>
                  <input class="form-check-input massive_action_checkbox" type="checkbox" id="checkall_{{ rand }}"
                        value="" aria-label="{{ __('Check all as') }}"
-                       onclick="checkAsCheckboxes(this, '{{ searchform_id }}', '.massive_action_checkbox');"
+                       data-wazuh-click="check-all" data-wazuh-target="{{ searchform_id }}"
                        form="{{ massive_action_form_id }}" />
               </div>
            </th>
@@ -85,23 +85,17 @@
               </tr>
            {% endif %}
         {% else %}
-           {# Store has_child_ids as JS array for easy access in client-side code #}
-           <script>
+           {# scriptBlock() adds the CSP nonce; csp_nonce() does not exist before GLPI 12.0.4 #}
+           {% set script %}
                massive_action_form_id = '{{ massive_action_form_id }}';
-               has_child_ids = [
-                   {% for id in data['has_child_ids'] %}
-                   "{{ id }}"{% if not loop.last %},{% endif %}
-                   {% endfor %}
-               ];
                window["{{ searchform_id }}_selected"] = new Set();
               try {
-                  child_map = JSON.parse('{{ data['child_map']|json_encode|e('js') }}');
                   window["{{ searchform_id }}_tree_parent_map"] = JSON.parse('{{ data['parent_map']|json_encode|e('js') }}');
               } catch (e) {
                   console.error("Błąd parsowania JSON", e);
-                  data_map = {};
               }
-           </script>
+           {% endset %}
+           {{ call('Html::scriptBlock', [script])|raw }}
 
             {% set device_id = data['device_id'] %}
             {% set data_itemtype = data['itemtype']|raw %}
@@ -110,22 +104,11 @@
            {% for rowkey, row in data['data']['rows'] %}
               {% set row_id = row['id'] %}
               {% set has_children = row_id in data['has_child_ids'] %}
-            {% set has_parent = row_id in data['has_parent_ids'] %}
 
-              {% if has_parent %}
-                 {% set display_style = "display: none;" %}
-                 {% set parent_class = "is-child" %}
-              {% else %}
-                 {% set display_style = "" %}
-                 {% set parent_class = "" %}
-              {% endif %}
-
-              <tr class="tree-node {{ parent_class }}" 
+              <tr class="tree-node"
                   data-node-id="{{ row_id }}"
                   data-level="0"
-                  {% if has_parent %}data-is-child="true"{% endif %}
-                  {% if has_children %}data-has-children="true"{% endif %}
-                  style="{{ display_style }}">
+                  {% if has_children %}data-has-children="true"{% endif %}>
 
                  {% if showmassiveactions %}
                  <td>
@@ -140,7 +123,7 @@
                              <input class="form-check-input massive_action_checkbox" type="checkbox" data-glpicore-ma-tags="common"
                                 value="1" aria-label="{{ __("Select item") }}" {% if checked %}checked="checked"{% endif %}
                                 name="item[{{ row['TYPE'] ?? itemtype }}][{{ row_id }}]"
-                                onclick="wazuhTreeCheckChanged(this, '{{ searchform_id }}', '{{ row_itemtype|replace({'\\': '\\\\'}) }}');"
+                                data-wazuh-click="select" data-wazuh-target="{{ searchform_id }}" data-wazuh-itemtype="{{ row_itemtype }}"
                                 form="{{ massive_action_form_id }}" />
                           {% endif %}
                        {% endif %}
@@ -156,7 +139,7 @@
                        <td class="tree-col">
                           <div class="d-flex align-items-center">
                              {% if has_children %}
-                                 <i class="fas fa-caret-right tree-toggle me-2" data-node-id='{{ row_id }}' data-device-id='{{ device_id }}' data-child-count='{{ data.child_map[row_id] }}' data-page="0" data-itemtype="{{  data["itemtype"] }}" onclick="wazuhToggleTreeNode(this, '{{ searchform_id }}');"></i>
+                                 <i class="fas fa-caret-right tree-toggle me-2" data-node-id='{{ row_id }}' data-device-id='{{ device_id }}' data-child-count='{{ data.child_map[row_id] }}' data-page="0" data-itemtype="{{  data["itemtype"] }}" data-wazuh-click="toggle" data-wazuh-target="{{ searchform_id }}"></i>
                              {% else %}
                                 <span class="tree-spacer me-2"></span>
                              {% endif %}
@@ -186,11 +169,12 @@
   </table>
 </div>
 
-<script>
+{% set script %}
 $(document).ready(function() {
     wazuhTreeUpdateZebraStripes('{{ searchform_id }}');
 });
-</script>
+{% endset %}
+{{ call('Html::scriptBlock', [script])|raw }}
 
 <style>
 .tree-toggle {

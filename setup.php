@@ -124,6 +124,7 @@ function plugin_version_wazuh() {
         'author' => '<a href="http://www.initiativa.it">Initiativa</a>',
         'license' => 'GPL v3+',
         'homepage' => 'https://github.com/initiativa/Wazuh',
+        'csp_compliant' => true,
         'requirements' => [
             'glpi' => [
                 'min' => PLUGIN_WAZUH_MIN_GLPI_VERSION,

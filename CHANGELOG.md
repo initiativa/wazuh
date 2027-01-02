@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - consider some wazuhs tab access profiles
 - settings for plugin: refreshing time, request api fetch page size,
 
+### Changed
+- Compatible with the Content Security Policy of GLPI 12.0.4: activating the plugin no longer disables it for the whole GLPI
+
 ## [0.0.9] 2025-04-07
 ### Added
 - Readme.md

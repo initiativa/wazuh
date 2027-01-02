@@ -64,10 +64,10 @@
                 {{ include('components/search/controls.html.twig') }}
             {% endif %}
             <div class="d-inline-flex search-controls py-1 px-2 my-n1 mx-n2">
-                <button type="button" class="btn btn-sm btn-icon btn-ghost-secondary expand-all " title="{{ __('Expand', 'wazuh') }}" onclick="wazuhExpandAllTreeNodes(this, '{{ searchform_id }}');">
+                <button type="button" class="btn btn-sm btn-icon btn-ghost-secondary expand-all " title="{{ __('Expand', 'wazuh') }}" data-wazuh-click="expand-all" data-wazuh-target="{{ searchform_id }}">
                     <i class="fa-solid fa-maximize"></i>
                 </button>
-                <button type="button" class="btn btn-sm btn-icon btn-ghost-secondary collapse-all" title="{{ __('Collapse', 'wazuh') }}" onclick="wazuhCollapseAllTreeNodes(this, '{{ searchform_id }}');">
+                <button type="button" class="btn btn-sm btn-icon btn-ghost-secondary collapse-all" title="{{ __('Collapse', 'wazuh') }}" data-wazuh-click="collapse-all" data-wazuh-target="{{ searchform_id }}">
                     <i class="fa-solid fa-minimize"></i>
                 </button>
             </div>
@@ -108,7 +108,8 @@
 </div>
 
     {% if not as_map %}
-        <script>
+        {# scriptBlock() adds the CSP nonce; csp_nonce() does not exist before GLPI 12.0.4 #}
+        {% set script %}
             window.initFluidSearch{{ rand }}  = () => {
                 const allowed_forced_params = ['hide_controls', 'usesession', 'forcetoview', 'criteria', 'showmassiveactions'];
                 let forced_params = {};
@@ -132,6 +133,7 @@
             } else {
                 $(document).on('ready', initFluidSearch{{ rand }});
             }
-        </script>
+        {% endset %}
+        {{ call('Html::scriptBlock', [script])|raw }}
     {% endif %}
 {% endif %}
